@@ -68,6 +68,40 @@ describe("yasatwar engine", () => {
     expect(s.events[0]).toMatchObject({ kind: "bid", tie: false, changed: true });
   });
 
+  it("a hit removes the card from hand first, then discard, then deck", () => {
+    const s = newGame("crossroads", 6);
+    const p = s.players[1];
+    const all = () => [...p.hand, ...p.discard, ...p.deck];
+    // keep exactly one Rifles A card in each pile
+    p.hand = p.hand.filter((c) => c.type !== "troopA");
+    p.discard = p.discard.filter((c) => c.type !== "troopA");
+    p.deck = p.deck.filter((c) => c.type !== "troopA");
+    p.hand.push({ id: 801, type: "troopA" });
+    p.discard.push({ id: 802, type: "troopA" });
+    p.deck.push({ id: 803, type: "troopA" });
+    s.phase = "play";
+    s.active = 0;
+    // put an enemy gunner next to the target and keep firing until three hits
+    const target = unitOf(s, 1, "troopA");
+    const gunner = unitOf(s, 0, "gunner");
+    gunner.hex = neighbors(getScenario("crossroads"), target.hex).find((h) => !s.units.some((u) => u.hex === h))!;
+    let state = s;
+    const removed: number[] = [];
+    for (let i = 0; i < 200 && removed.length < 3; i++) {
+      state.players[0].hand = [{ id: 5000 + i, type: "gunner" }, { id: 6000 + i, type: "static" }];
+      const before = new Set([...state.players[1].hand, ...state.players[1].discard, ...state.players[1].deck].map((c) => c.id));
+      state = applyAction(state, { t: "play", side: 0, cardId: 5000 + i, act: "shoot", target: "troopA" });
+      const after = new Set([...state.players[1].hand, ...state.players[1].discard, ...state.players[1].deck].map((c) => c.id));
+      for (const id of [801, 802, 803]) if (before.has(id) && !after.has(id)) removed.push(id);
+      if (state.phase === "over") break;
+      state.phase = "play";
+      state.active = 0;
+    }
+    expect(all().length).toBeGreaterThan(0);
+    expect(removed).toEqual([801, 802, 803]);
+    expect(unitOf(state, 1, "troopA").hex).toBe(-1);
+  });
+
   it("rejects actions out of turn and does not mutate the input", () => {
     const s = newGame("crossroads", 2);
     const snapshot = JSON.stringify(s);

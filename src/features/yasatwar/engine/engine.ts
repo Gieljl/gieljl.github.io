@@ -578,10 +578,14 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
   }
 }
 
-/** Remove one card of the unit from its owner. Returns true if it is eliminated. */
+/**
+ * Remove one card of the unit from its owner, looking first in the hand, then
+ * the discard pile (cards played this turn count as discarded), then the deck.
+ * Returns true if the unit has no cards left and is eliminated.
+ */
 function casualty(state: GameState, target: Unit): boolean {
   const p = state.players[target.side];
-  for (const pile of [p.played, p.discard, p.deck, p.hand]) {
+  for (const pile of [p.hand, p.played, p.discard, p.deck]) {
     const i = pile.findIndex((c) => c.type === target.id);
     if (i >= 0) {
       pile.splice(i, 1);

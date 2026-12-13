@@ -308,7 +308,7 @@ function Rules() {
       <h3>Cards and units</h3>
       <p>A unit card orders the matching token on the map. Command cards (Captain, Adjutant) draw cards, bring in reinforcements from your reserve, or remove Static. Only Rifles squads can capture objectives; a flag stays until an enemy squad captures the hex.</p>
       <h3>Attacks</h3>
-      <p>Roll the listed number of ten-sided dice (d10). Any die that reaches the target's defence hits. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus 1 for every hex beyond the adjacent one. The Marksman ignores cover and range: it always needs armour +2. A hit removes one of that unit's cards for good (discard pile first, then deck, then hand). A unit with no cards left is eliminated. The dots under a token show how many cards it has.</p>
+      <p>Roll the listed number of ten-sided dice (d10). Any die that reaches the target's defence hits. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus 1 for every hex beyond the adjacent one. The Marksman ignores cover and range: it always needs armour +2. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. A unit with no cards left is eliminated. The dots under a token show how many cards it has.</p>
       <h3>Pinned and Static</h3>
       <p>A pinned unit must spend its next card to recover. Static cards do nothing: they are added by enemy Pathfinders and clog your hand until a command card clears them.</p>
       <h3>Terrain</h3>
