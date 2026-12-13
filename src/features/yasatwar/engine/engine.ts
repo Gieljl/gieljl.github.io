@@ -9,16 +9,17 @@
 import {
   ActionId,
   ActionSpec,
-  BASE_TO_HIT,
+  ARMOR,
   CARDS,
   CARD_TYPES,
   CardType,
+  DIE,
   HAND_SIZE,
   HOLD,
   RECOVER,
   ROUND_CAP,
   SIDES,
-  SNIPER_TO_HIT,
+  STACK_LIMIT,
   START_DECK,
   START_RESERVE,
   Scenario,
@@ -58,7 +59,15 @@ export interface Unit {
 }
 
 export type GameEvent =
-  | { kind: "bid"; types: [CardType | null, CardType | null]; winner: Side }
+  | {
+      kind: "bid";
+      types: [CardType | null, CardType | null];
+      winner: Side;
+      /** Both bids were equal: the holder of the initiative token kept it. */
+      tie: boolean;
+      /** The initiative token changed hands this round. */
+      changed: boolean;
+    }
   | {
       kind: "attack";
       side: Side;
@@ -88,6 +97,10 @@ export interface GameState {
   phase: "bid" | "play" | "over";
   /** Side whose orders are being played (play phase). */
   active: Side;
+  /**
+   * Holder of the initiative token: goes first this round and wins the next
+   * tied bid. A higher bid takes the token over.
+   */
   initiative: Side;
   turnsDone: number;
   bids: [Card | null, Card | null];
@@ -98,14 +111,25 @@ export interface GameState {
   seed: number;
   nextCardId: number;
   winner: Side | null;
-  event: (GameEvent & { n: number }) | null;
+  /** Everything that happened as a result of the most recent action. */
+  events: Array<GameEvent & { n: number }>;
   eventCount: number;
   log: LogEntry[];
 }
 
 export type Action =
   | { t: "bid"; side: Side; cardId: number }
-  | { t: "play"; side: Side; cardId: number; act: ActionId; hex?: number; picks?: CardType[] };
+  | {
+      t: "play";
+      side: Side;
+      cardId: number;
+      act: ActionId;
+      /** Destination of a move. */
+      hex?: number;
+      /** Enemy unit an attack is aimed at. */
+      target?: UnitId;
+      picks?: CardType[];
+    };
 
 export interface Option {
   act: ActionId;
@@ -113,7 +137,10 @@ export interface Option {
   enabled: boolean;
   reason?: string;
   needs: "none" | "hex" | "picks";
+  /** Hexes to highlight: move destinations, or hexes holding attackable enemies. */
   targets?: number[];
+  /** Attackable enemy units (attacks only). */
+  units?: UnitId[];
 }
 
 // ---------------------------------------------------------------- helpers
@@ -140,8 +167,7 @@ export const scenarioOf = (state: GameState): Scenario => getScenario(state.scen
 export const unitOf = (state: GameState, side: Side, id: UnitId): Unit =>
   state.units.find((u) => u.side === side && u.id === id)!;
 
-export const unitAt = (state: GameState, hex: number): Unit | undefined =>
-  state.units.find((u) => u.hex === hex);
+export const unitsAt = (state: GameState, hex: number): Unit[] => state.units.filter((u) => u.hex === hex);
 
 export const liveUnits = (state: GameState, side: Side): Unit[] =>
   state.units.filter((u) => u.side === side && u.hex >= 0);
@@ -160,7 +186,7 @@ function log(state: GameState, side: Side | null, text: string) {
 
 function emit(state: GameState, event: GameEvent) {
   state.eventCount += 1;
-  state.event = { ...event, n: state.eventCount };
+  state.events.push({ ...event, n: state.eventCount });
 }
 
 const unitName = (side: Side, id: UnitId) => `${SIDES[side].name} ${CARDS[id].name}`;
@@ -184,7 +210,7 @@ export function newGame(scenarioId: string, seed: number): GameState {
     seed: seed | 0,
     nextCardId: 1,
     winner: null,
-    event: null,
+    events: [],
     eventCount: 0,
     log: [],
   };
@@ -250,43 +276,44 @@ export function reachable(state: GameState, unit: Unit, steps: number): number[]
     const next: number[] = [];
     for (const hex of frontier) {
       for (const n of neighbors(sc, hex)) {
-        if (seen.has(n) || !TERRAIN[sc.terrain[n]].passable) continue;
-        const occupant = unitAt(state, n);
-        if (occupant && occupant.side !== unit.side) continue;
+        if (seen.has(n) || !TERRAIN[sc.terrain[n]!].passable) continue;
+        if (unitsAt(state, n).some((u) => u.side !== unit.side)) continue;
         seen.set(n, d);
         next.push(n);
       }
     }
     frontier = next;
   }
-  return [...seen.keys()].filter((h) => h !== unit.hex && !unitAt(state, h));
+  return [...seen.keys()].filter((h) => h !== unit.hex && unitsAt(state, h).length < STACK_LIMIT);
 }
 
 export interface Odds {
   dice: number;
   need: number;
   chance: number;
+  armor: number;
   cover: number;
   rangePenalty: number;
 }
 
-export function attackOdds(state: GameState, attacker: Unit, targetHex: number, act: "shoot" | "suppress"): Odds {
+/**
+ * To hit, a d10 must roll at least the target's defence: its armour, plus the
+ * cover of its hex, plus 1 for every hex beyond the adjacent one.
+ */
+export function attackOdds(state: GameState, attacker: Unit, target: Unit, act: "shoot" | "suppress"): Odds {
   const sc = scenarioOf(state);
   const spec = CARDS[attacker.id].actions.find((a) => a.id === act)!;
   const dice = spec.dice ?? 1;
-  let cover = TERRAIN[sc.terrain[targetHex]].cover;
-  let rangePenalty = Math.max(0, Math.ceil(distance(sc, attacker.hex, targetHex) / 2) - 1);
-  let need: number;
+  const armor = ARMOR[target.id];
+  let cover = TERRAIN[sc.terrain[target.hex]!].cover;
+  let rangePenalty = distance(sc, attacker.hex, target.hex) - 1;
   if (attacker.id === "sniper") {
     cover = 0;
-    rangePenalty = 0;
-    need = SNIPER_TO_HIT;
-  } else {
-    need = BASE_TO_HIT + cover + rangePenalty - (act === "suppress" ? 1 : 0);
+    rangePenalty = 2;
   }
-  need = Math.min(6, Math.max(2, need));
-  const chance = 1 - Math.pow((need - 1) / 6, dice);
-  return { dice, need, chance, cover, rangePenalty };
+  const need = Math.min(DIE, Math.max(2, armor + cover + rangePenalty - (act === "suppress" ? 1 : 0)));
+  const chance = 1 - Math.pow((need - 1) / DIE, dice);
+  return { dice, need, chance, armor, cover, rangePenalty };
 }
 
 function enemiesInRange(state: GameState, unit: Unit, range: number): Unit[] {
@@ -339,7 +366,14 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
           enemies = enemies.filter((e) => !e.pinned);
           if (!enemies.length) return off("Every enemy in range is already pinned.", "hex");
         }
-        return { act: spec.id, spec, enabled: true, needs: "hex", targets: enemies.map((e) => e.hex) };
+        return {
+          act: spec.id,
+          spec,
+          enabled: true,
+          needs: "hex",
+          targets: [...new Set(enemies.map((e) => e.hex))],
+          units: enemies.map((e) => e.id),
+        };
       }
       case "capture": {
         if (!(unit!.hex in sc.objectives)) return off("Not standing on an objective.");
@@ -375,6 +409,7 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
 export function applyAction(prev: GameState, action: Action): GameState {
   const state: GameState = JSON.parse(JSON.stringify(prev));
   if (state.phase === "over") throw new Error("The game is over.");
+  state.events = [];
   const p = state.players[action.side];
   const index = p.hand.findIndex((c) => c.id === action.cardId);
   if (index < 0) throw new Error("That card is not in your hand.");
@@ -392,7 +427,11 @@ export function applyAction(prev: GameState, action: Action): GameState {
   const card = p.hand[index];
   const option = cardOptions(state, action.side, card).find((o) => o.act === action.act);
   if (!option || !option.enabled) throw new Error(option?.reason ?? "That action is not available.");
-  if (option.needs === "hex" && !option.targets!.includes(action.hex ?? -1)) throw new Error("Invalid target.");
+  if (option.units) {
+    if (!action.target || !option.units.includes(action.target)) throw new Error("Invalid target.");
+  } else if (option.needs === "hex" && !option.targets!.includes(action.hex ?? -1)) {
+    throw new Error("Invalid destination.");
+  }
 
   p.hand.splice(index, 1);
   resolve(state, action, card, option);
@@ -409,6 +448,7 @@ function resolveBids(state: GameState) {
   const init = (side: Side) => (state.bids[side] ? CARDS[state.bids[side]!.type].initiative : 0);
   const a = init(0);
   const b = init(1);
+  const before = state.initiative;
   if (a !== b) state.initiative = a > b ? 0 : 1;
   for (const side of [0, 1] as Side[]) {
     if (state.bids[side]) state.players[side].discard.push(state.bids[side]!);
@@ -418,9 +458,11 @@ function resolveBids(state: GameState) {
   log(
     state,
     null,
-    `Initiative: ${SIDES[0].name} ${a} vs ${SIDES[1].name} ${b}. ${SIDES[state.initiative].name} goes first${a === b ? " (tie, keeps initiative)" : ""}.`,
+    `Initiative: ${SIDES[0].name} ${a} vs ${SIDES[1].name} ${b}. ${SIDES[state.initiative].name} goes first${
+      a === b ? " (tie: keeps the initiative token)" : state.initiative !== before ? " and takes the initiative token" : ""
+    }.`,
   );
-  emit(state, { kind: "bid", types, winner: state.initiative });
+  emit(state, { kind: "bid", types, winner: state.initiative, tie: a === b, changed: state.initiative !== before });
   state.phase = "play";
   state.active = state.initiative;
   state.turnsDone = 0;
@@ -462,9 +504,9 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       return;
     case "shoot":
     case "suppress": {
-      const target = unitAt(state, action.hex!)!;
-      const odds = attackOdds(state, unit!, target.hex, action.act);
-      const rolls = Array.from({ length: odds.dice }, () => 1 + Math.floor(rand(state) * 6));
+      const target = unitOf(state, other(side), action.target!);
+      const odds = attackOdds(state, unit!, target, action.act);
+      const rolls = Array.from({ length: odds.dice }, () => 1 + Math.floor(rand(state) * DIE));
       const hit = rolls.some((r) => r >= odds.need);
       const to = target.hex;
       let result: "miss" | "hit" | "eliminated" | "pinned" = "miss";

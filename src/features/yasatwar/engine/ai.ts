@@ -1,7 +1,7 @@
 // A simple greedy opponent for offline play. It scores every legal
 // (card, action, target) and plays the best one.
 
-import { CARDS, CardType, Side, TERRAIN, UnitId, distance, other } from "./data";
+import { CARDS, CardType, Side, TERRAIN, UnitId, colOf, distance, other, rowOf } from "./data";
 import {
   Action,
   Card,
@@ -12,7 +12,6 @@ import {
   reinforceable,
   scenarioOf,
   strength,
-  unitAt,
   unitOf,
 } from "./engine";
 
@@ -81,20 +80,20 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
         break;
       case "shoot":
       case "suppress":
-        for (const hex of option.targets!) {
-          const target = unitAt(state, hex)!;
-          const odds = attackOdds(state, unit!, hex, option.act);
+        for (const id of option.units!) {
+          const target = unitOf(state, other(side), id);
+          const odds = attackOdds(state, unit!, target, option.act);
           const left = strength(state, target.side, target.id);
           const value =
             option.act === "suppress"
               ? 12
               : 26 + (left === 1 ? 22 : 0) + (target.id === "troopA" || target.id === "troopB" ? 6 : 0);
-          out.push({ action: { ...base, act: option.act, hex }, score: odds.chance * value });
+          out.push({ action: { ...base, act: option.act, target: id }, score: odds.chance * value });
         }
         break;
       case "move":
         for (const hex of option.targets!) {
-          const cover = TERRAIN[sc.terrain[hex]].cover - TERRAIN[sc.terrain[unit!.hex]].cover;
+          const cover = TERRAIN[sc.terrain[hex]!].cover - TERRAIN[sc.terrain[unit!.hex]!].cover;
           let score: number;
           if (unit!.id === "troopA" || unit!.id === "troopB") {
             score = 8 * (nearest(unit!.hex, wanted) - nearest(hex, wanted)) + cover;
@@ -106,7 +105,10 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
               4 * (Math.abs(nearest(unit!.hex, foeHexes) - ideal) - Math.abs(nearest(hex, foeHexes) - ideal)) +
               2 * cover;
           }
-          out.push({ action: { ...base, act: "move", hex }, score });
+          // Break ties the same way for both sides (maps mirror top to bottom):
+          // prefer moving forward, then the same column choice.
+          const forward = side === 0 ? -rowOf(sc, hex) : rowOf(sc, hex);
+          out.push({ action: { ...base, act: "move", hex }, score: score + 0.01 * forward + 0.001 * colOf(sc, hex) });
         }
         break;
     }

@@ -18,17 +18,21 @@ describe("yasatwar hex grid", () => {
   const sc = getScenario("crossroads");
   it("has symmetric neighbours and distances", () => {
     for (let h = 0; h < sc.cols * sc.rows; h++) {
+      if (!sc.terrain[h]) continue;
       for (const n of neighbors(sc, h)) {
         expect(neighbors(sc, n)).toContain(h);
         expect(distance(sc, h, n)).toBe(1);
       }
     }
   });
-  it("maps are rotationally symmetric", () => {
+  it("maps mirror exactly for both sides", () => {
+    for (const s of SCENARIOS) expect(s.rows % 2).toBe(1);
     for (const s of SCENARIOS) {
       for (let h = 0; h < s.cols * s.rows; h++) {
         expect(s.terrain[mirrorHex(s, h)]).toBe(s.terrain[h]);
         expect(s.objectives[mirrorHex(s, h)]).toBe(s.objectives[h]);
+        if (!s.terrain[h]) continue;
+        expect(neighbors(s, mirrorHex(s, h)).sort()).toEqual(neighbors(s, h).map((n) => mirrorHex(s, n)).sort());
       }
     }
   });
@@ -44,6 +48,24 @@ describe("yasatwar engine", () => {
     s = applyAction(s, { t: "bid", side: 1, cardId: s.players[1].hand[0].id });
     expect(s.phase).toBe("play");
     expect(s.players[s.active].hand).toHaveLength(3);
+  });
+
+  it("the initiative token wins ties and passes to a higher bid", () => {
+    const bidOf = (s: GameState, side: Side, type: string) => {
+      const p = s.players[side];
+      p.hand[0] = { id: 9000 + side, type: type as never };
+      return applyAction(s, { t: "bid", side, cardId: 9000 + side });
+    };
+    let s = newGame("crossroads", 5);
+    const holder = s.initiative;
+    const other = (1 - holder) as Side;
+    s = bidOf(bidOf(s, holder, "troopA"), other, "troopB");
+    expect(s.initiative).toBe(holder);
+    expect(s.events[0]).toMatchObject({ kind: "bid", tie: true, changed: false });
+    s = newGame("crossroads", 5);
+    s = bidOf(bidOf(s, holder, "gunner"), other, "captain");
+    expect(s.initiative).toBe(other);
+    expect(s.events[0]).toMatchObject({ kind: "bid", tie: false, changed: true });
   });
 
   it("rejects actions out of turn and does not mutate the input", () => {
@@ -89,6 +111,7 @@ describe("yasatwar engine", () => {
         }
       }
     }
+    console.log("wins", wins, "avg rounds", rounds / (15 * SCENARIOS.length));
     expect(Object.keys(CARDS)).toHaveLength(8);
   });
 });

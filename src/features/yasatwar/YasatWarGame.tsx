@@ -2,8 +2,10 @@ import * as React from "react";
 import "./yasatwar.css";
 import {
   CARDS,
+  ARMOR,
   CARD_TYPES,
   CardType,
+  DIE,
   SCENARIOS,
   SIDES,
   Side,
@@ -17,6 +19,7 @@ import {
 import {
   Action,
   Card,
+  GameEvent,
   GameState,
   Option,
   applyAction,
@@ -25,7 +28,7 @@ import {
   newGame,
   reinforceable,
   strength,
-  unitAt,
+  unitsAt,
   unitOf,
 } from "./engine/engine";
 import { aiAction } from "./engine/ai";
@@ -36,17 +39,26 @@ type Mode = "ai" | "hotseat";
 
 interface Saved {
   mode: Mode;
+  /** Position before the first action; with `actions` it rebuilds any earlier position. */
+  start: GameState;
+  actions: Action[];
   game: GameState;
 }
 
-const STORAGE_KEY = "yasatwar:v1";
+const commit = (prev: Saved, action: Action): Saved => ({
+  ...prev,
+  game: applyAction(prev.game, action),
+  actions: [...prev.actions, action],
+});
+
+const STORAGE_KEY = "yasatwar:v2";
 
 function loadSaved(): Saved | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw) as Saved;
-    if (!saved.game?.players?.[0]?.played || !getScenario(saved.game.scenarioId)) return null;
+    if (!saved.start || !Array.isArray(saved.actions) || !Array.isArray(saved.game?.events)) return null;
     return saved;
   } catch {
     return null;
@@ -101,7 +113,8 @@ function CardInfo({ type }: { type: CardType }) {
   return (
     <div className="yw-info">
       <p className="yw-muted">
-        Initiative {def.initiative} · {def.blurb}
+        Initiative {def.initiative}
+        {def.role === "unit" ? ` · armour ${ARMOR[type as UnitId]}` : ""} · {def.blurb}
       </p>
       <ul>
         {def.actions.map((a) => (
@@ -170,18 +183,64 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
       })}
       <section>
         <h3>Battle log</h3>
-        <ol className="yw-log">
-          {game.log
-            .slice(-40)
-            .reverse()
-            .map((entry, i) => (
-              <li key={game.log.length - i} style={entry.side === null ? undefined : { borderColor: SIDES[entry.side].color }}>
-                <span className="yw-muted">R{entry.round}</span> {entry.text}
-              </li>
-            ))}
-        </ol>
+        <LogList game={game} />
       </section>
     </div>
+  );
+}
+
+/** The initiative token: its holder goes first and wins tied bids. */
+function InitToken() {
+  return (
+    <span className="yw-init-token" title="Initiative token: goes first and wins tied bids" aria-label="has the initiative token">
+      ⚑
+    </span>
+  );
+}
+
+function LogList({ game }: { game: GameState }) {
+  return (
+    <ol className="yw-log">
+      {game.log
+        .slice(-60)
+        .reverse()
+        .map((entry, i) => (
+          <li key={game.log.length - i} style={entry.side === null ? undefined : { borderColor: SIDES[entry.side].color }}>
+            <span className="yw-muted">R{entry.round}</span> {entry.text}
+          </li>
+        ))}
+    </ol>
+  );
+}
+
+/** One attack: the d10s tumble for a moment, then show their result. */
+function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [rolling, setRolling] = React.useState(!reduce);
+  const [faces, setFaces] = React.useState(() => ev.rolls.map(() => 1 + Math.floor(Math.random() * DIE)));
+  React.useEffect(() => {
+    if (!rolling) return;
+    const spin = window.setInterval(() => setFaces(ev.rolls.map(() => 1 + Math.floor(Math.random() * DIE))), 80);
+    const stop = window.setTimeout(() => setRolling(false), 900);
+    return () => {
+      window.clearInterval(spin);
+      window.clearTimeout(stop);
+    };
+  }, [rolling, ev.rolls]);
+  const label = { miss: "Miss", hit: "Hit — card removed", eliminated: "Hit — unit eliminated", pinned: "Pinned" }[ev.result];
+  return (
+    <>
+      <span>
+        <b style={{ color: SIDES[ev.side].light }}>{SIDES[ev.side].name} {CARDS[ev.unit].name}</b> {ev.suppress ? "suppresses" : "fires at"} {CARDS[ev.target].name}
+      </span>
+      <span className="yw-dice" aria-label={rolling ? "Rolling" : `Rolled ${ev.rolls.join(", ")}`}>
+        {(rolling ? faces : ev.rolls).map((r, i) => (
+          <i key={i} className={rolling ? "yw-die yw-die-rolling" : r >= ev.need ? "yw-die yw-die-hit" : "yw-die"}>{r}</i>
+        ))}
+        <span className="yw-muted">need {ev.need}+</span>
+      </span>
+      <b className={rolling ? "yw-muted" : ev.result === "miss" ? "yw-miss" : "yw-hit"}>{rolling ? "Rolling…" : label}</b>
+    </>
   );
 }
 
@@ -242,14 +301,14 @@ function Rules() {
       <p>Two squads fight over objectives. Your deck of cards is both your orders and your squad's health.</p>
       <h3>Each round</h3>
       <ol>
-        <li><b>Bid.</b> Both players draw 4 cards and secretly bid one. The higher initiative number goes first; on a tie the previous leader keeps it. Bid cards are discarded.</li>
+        <li><b>Bid.</b> Both players draw 4 cards and secretly bid one. The higher initiative number goes first and takes the initiative token ⚑. On a tie, the player holding the token keeps it and goes first. Bid cards are discarded. In round 1 the token goes to a random player.</li>
         <li><b>Orders.</b> The leader plays all remaining cards one at a time, choosing one action per card (or discarding it). Then the other player does the same.</li>
         <li><b>Score.</b> Each objective (★) you hold scores its value. First to the target wins.</li>
       </ol>
       <h3>Cards and units</h3>
       <p>A unit card orders the matching token on the map. Command cards (Captain, Adjutant) draw cards, bring in reinforcements from your reserve, or remove Static. Only Rifles squads can capture objectives; a flag stays until an enemy squad captures the hex.</p>
       <h3>Attacks</h3>
-      <p>Roll the listed dice. Any die that meets the target number hits. The target number is 4, plus the defender's cover, plus 1 for every 2 hexes beyond the first two. The Marksman always needs 4+. A hit removes one of that unit's cards for good (discard pile first, then deck, then hand). A unit with no cards left is eliminated. The dots under a token show how many cards it has.</p>
+      <p>Roll the listed number of ten-sided dice (d10). Any die that reaches the target's defence hits. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus 1 for every hex beyond the adjacent one. The Marksman ignores cover and range: it always needs armour +2. A hit removes one of that unit's cards for good (discard pile first, then deck, then hand). A unit with no cards left is eliminated. The dots under a token show how many cards it has.</p>
       <h3>Pinned and Static</h3>
       <p>A pinned unit must spend its next card to recover. Static cards do nothing: they are added by enemy Pathfinders and clog your hand until a command card clears them.</p>
       <h3>Terrain</h3>
@@ -258,7 +317,9 @@ function Rules() {
           <li key={t.name}><b>{t.name}</b> — {t.note}</li>
         ))}
       </ul>
-      <p className="yw-muted">Units block movement for enemies, never line of fire. One unit per hex.</p>
+      <p className="yw-muted">Water (marked ⦸) cannot be entered; cross it at a bridge. Up to three friendly units can share a hex. Enemy units block movement, never line of fire.</p>
+      <h3>Replay</h3>
+      <p>Tap ⟲ Replay on the map to step back through every action of the battle, then return to the live game.</p>
     </div>
   );
 }
@@ -330,6 +391,10 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   const [info, setInfo] = React.useState<CardType | null>(null);
   const [handover, setHandover] = React.useState<Side>(0);
   const [overSeen, setOverSeen] = React.useState(false);
+  const [chosenTarget, setChosenTarget] = React.useState<UnitId | null>(null);
+  const [logOpen, setLogOpen] = React.useState(false);
+  /** Index into the replay steps, or null when playing live. */
+  const [replay, setReplay] = React.useState<number | null>(null);
 
   React.useEffect(() => {
     try {
@@ -342,6 +407,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   const clearChoice = () => {
     setPending(null);
     setChosenHex(null);
+    setChosenTarget(null);
     setReinforce(null);
   };
 
@@ -349,7 +415,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     setSaved((prev) => {
       if (!prev) return prev;
       try {
-        return { ...prev, game: applyAction(prev.game, action) };
+        return commit(prev, action);
       } catch {
         return prev;
       }
@@ -365,12 +431,12 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   // Computer opponent: bids at once (hidden), then plays one order at a time
   // with a pause so the player can follow what happens.
   React.useEffect(() => {
-    if (!game || mode !== "ai" || inSetup || game.phase === "over") return;
+    if (!game || mode !== "ai" || inSetup || replay !== null || game.phase === "over") return;
     const step = () =>
       setSaved((prev) => {
         if (!prev) return prev;
         const action = aiAction(prev.game, 1);
-        return action ? { ...prev, game: applyAction(prev.game, action) } : prev;
+        return action ? commit(prev, action) : prev;
       });
     if (game.phase === "bid" && !game.bidReady[1]) {
       step();
@@ -380,9 +446,22 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       const timer = window.setTimeout(step, 1500);
       return () => window.clearTimeout(timer);
     }
-  }, [game, mode, inSetup]);
+  }, [game, mode, inSetup, replay]);
 
-  if (!game || inSetup) {
+  // Replay: the engine is deterministic, so every earlier position can be
+  // rebuilt from the start state and the list of actions.
+  const replaySteps = React.useMemo(() => {
+    if (replay === null || !saved) return [];
+    const steps: GameState[] = [];
+    let s = saved.start;
+    for (const action of saved.actions) {
+      s = applyAction(s, action);
+      if (s.events.length) steps.push(s);
+    }
+    return steps;
+  }, [replay, saved]);
+
+  if (!game || !saved || inSetup) {
     return (
       <div className="yw-root">
         <Setup
@@ -390,7 +469,9 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           onResume={() => setInSetup(false)}
           onExit={onExit}
           onStart={(scenario, m) => {
-            setSaved({ mode: m, game: newGame(scenario, (Math.random() * 2 ** 31) | 0) });
+            const start = newGame(scenario, (Math.random() * 2 ** 31) | 0);
+            setSaved({ mode: m, start, actions: [], game: start });
+            setReplay(null);
             setHandover(0);
             setOverSeen(false);
             setSel(null);
@@ -402,6 +483,10 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     );
   }
 
+  const live = saved.game;
+  const inReplay = replay !== null && replaySteps.length > 0;
+  const replayIndex = inReplay ? Math.min(replay!, replaySteps.length - 1) : 0;
+  const shown = inReplay ? replaySteps[replayIndex] : live;
   const sc = getScenario(game.scenarioId);
   const viewer: Side =
     mode === "ai" ? 0 : game.phase === "bid" ? (game.bidReady[0] ? 1 : 0) : game.phase === "play" ? game.active : handover;
@@ -426,9 +511,17 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     else dispatch({ t: "play", side: viewer, cardId: selCard.id, act: o.act });
   };
 
+  const targetsAt = (hex: number) =>
+    pending?.units ? unitsAt(game, hex).filter((u) => u.side === foe && pending.units!.includes(u.id)) : [];
+
   const onHexTap = (hex: number) => {
+    if (inReplay) {
+      setInspect(hex === inspect ? null : hex);
+      return;
+    }
     if (pending?.targets?.includes(hex)) {
       setChosenHex(hex);
+      setChosenTarget(targetsAt(hex)[0]?.id ?? null);
       return;
     }
     if (pending) return;
@@ -436,12 +529,18 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   };
 
   const confirmHex = () => {
-    if (selCard && pending && chosenHex !== null) dispatch({ t: "play", side: viewer, cardId: selCard.id, act: pending.act, hex: chosenHex });
+    if (!selCard || !pending || chosenHex === null) return;
+    if (pending.units) {
+      if (chosenTarget) dispatch({ t: "play", side: viewer, cardId: selCard.id, act: pending.act, target: chosenTarget });
+    } else {
+      dispatch({ t: "play", side: viewer, cardId: selCard.id, act: pending.act, hex: chosenHex });
+    }
   };
 
   // ---- prompt: one clear instruction per moment
   let prompt: string;
-  if (game.phase === "over") prompt = `${SIDES[game.winner!].name} wins the battle.`;
+  if (inReplay) prompt = `Replay: step ${replayIndex + 1} of ${replaySteps.length} · round ${shown.round}`;
+  else if (game.phase === "over") prompt = `${SIDES[game.winner!].name} wins the battle.`;
   else if (game.phase === "bid") prompt = myTurn ? "Pick one card to bid for initiative" : "Waiting for the enemy bid…";
   else if (!myTurn) prompt = `${SIDES[game.active].name} is giving orders…`;
   else if (pending && chosenHex === null) prompt = `${pending.spec.name}: tap a highlighted hex`;
@@ -450,53 +549,52 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   else prompt = `Your orders: play a card (${hand.length} left)`;
   const step = game.phase === "bid" ? 0 : game.phase === "play" ? 1 : 2;
 
-  // ---- event banner
-  const ev = game.event;
-  let banner: React.ReactNode = null;
-  if (ev?.kind === "attack") {
-    const label = { miss: "Miss", hit: "Hit — card removed", eliminated: "Hit — unit eliminated", pinned: "Pinned" }[ev.result];
-    banner = (
-      <>
-        <b style={{ color: SIDES[ev.side].light }}>{SIDES[ev.side].name} {CARDS[ev.unit].name}</b> {ev.suppress ? "suppresses" : "fires at"} {CARDS[ev.target].name}
-        <span className="yw-dice">
-          {ev.rolls.map((r, i) => (
-            <i key={i} className={r >= ev.need ? "yw-die yw-die-hit" : "yw-die"}>{r}</i>
-          ))}
-          <span className="yw-muted">need {ev.need}+</span>
-        </span>
-        <b className={ev.result === "miss" ? "yw-miss" : "yw-hit"}>{label}</b>
-      </>
-    );
-  } else if (ev?.kind === "bid") {
-    banner = (
-      <>
-        <span>
-          Initiative
-          {([0, 1] as Side[]).map((s) => (
-            <b key={s} style={{ color: SIDES[s].light }}> {SIDES[s].name} {ev.types[s] ? CARDS[ev.types[s]!].initiative : 0}</b>
-          ))}
-        </span>
-        <b>{ev.winner === viewer ? "You go first" : `${SIDES[ev.winner].name} goes first`}</b>
-      </>
-    );
-  } else if (ev?.kind === "score") {
-    banner = (
-      <>
-        Round scored: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} +{ev.gains[0]}</b> · <b style={{ color: SIDES[1].light }}>{SIDES[1].name} +{ev.gains[1]}</b>
-      </>
-    );
-  } else if (ev?.kind === "other" || ev?.kind === "move" || ev?.kind === "capture") {
-    const text = ev.kind === "other" ? ev.text : ev.kind === "move" ? `${SIDES[ev.side].name} ${CARDS[ev.unit].name} moves.` : `${SIDES[ev.side].name} ${CARDS[ev.unit].name} captures ★${sc.objectives[ev.to]}.`;
-    if (ev.side !== viewer || ev.kind !== "move") banner = text;
-  }
+  // ---- event banner: one row per thing that just happened
+  const rows = shown.events
+    .map((ev) => {
+      let row: React.ReactNode = null;
+      if (ev.kind === "attack") {
+        row = <AttackRow ev={ev} />;
+      } else if (ev.kind === "bid") {
+        row = (
+          <>
+            <span>
+              Initiative
+              {([0, 1] as Side[]).map((s) => (
+                <b key={s} style={{ color: SIDES[s].light }}> {SIDES[s].name} {ev.types[s] ? CARDS[ev.types[s]!].initiative : 0}</b>
+              ))}
+            </span>
+            <b>
+              {ev.winner === viewer && !inReplay ? "You go first" : `${SIDES[ev.winner].name} goes first`}
+              {ev.tie ? " — tie, the initiative token decides" : ev.changed ? " and takes the initiative token" : ""}
+            </b>
+          </>
+        );
+      } else if (ev.kind === "score") {
+        row = (
+          <>
+            Round scored: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} +{ev.gains[0]}</b> · <b style={{ color: SIDES[1].light }}>{SIDES[1].name} +{ev.gains[1]}</b>
+          </>
+        );
+      } else if (ev.kind === "move") {
+        if (ev.side !== viewer || inReplay) row = `${SIDES[ev.side].name} ${CARDS[ev.unit].name} moves.`;
+      } else if (ev.kind === "capture") {
+        row = `${SIDES[ev.side].name} ${CARDS[ev.unit].name} captures ★${sc.objectives[ev.to]}.`;
+      } else {
+        row = ev.text;
+      }
+      return row ? <div key={ev.n}>{row}</div> : null;
+    })
+    .filter(Boolean);
+  const bannerKey = shown.events[0]?.n ?? 0;
 
   // ---- inspect box
   let inspectBox: React.ReactNode = null;
   if (inspect !== null) {
-    const terrain = TERRAIN[sc.terrain[inspect]];
-    const unit = unitAt(game, inspect);
+    const terrain = TERRAIN[sc.terrain[inspect]!];
+    const here = unitsAt(shown, inspect);
     const value = sc.objectives[inspect];
-    const owner = game.flags[inspect];
+    const owner = shown.flags[inspect];
     inspectBox = (
       <div className="yw-inspect">
         <button className="yw-icon" onClick={() => setInspect(null)} aria-label="Close">✕</button>
@@ -504,12 +602,12 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         {value !== undefined && (
           <div>★ Objective worth {value} per round · {owner === undefined ? "unclaimed" : `held by ${SIDES[owner].name}`}</div>
         )}
-        {unit && (
-          <div>
-            <b style={{ color: SIDES[unit.side].light }}>{SIDES[unit.side].name} {CARDS[unit.id].name}</b> · {strength(game, unit.side, unit.id)} card(s) left{unit.pinned ? " · pinned" : ""}
+        {here.map((unit) => (
+          <div key={unit.side + unit.id}>
+            <b style={{ color: SIDES[unit.side].light }}>{SIDES[unit.side].name} {CARDS[unit.id].name}</b> · armour {ARMOR[unit.id]} · {strength(shown, unit.side, unit.id)} card(s) left{unit.pinned ? " · pinned" : ""}
             <div className="yw-muted">{CARDS[unit.id].actions.map((a) => a.name).join(" · ")}</div>
           </div>
-        )}
+        ))}
       </div>
     );
   }
@@ -521,16 +619,31 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     if (pending) {
       let detail: React.ReactNode = "Tap a highlighted hex on the map.";
       if (chosenHex !== null && isAttack && selUnit) {
-        const o = attackOdds(game, selUnit, chosenHex, pending.act as "shoot" | "suppress");
-        const target = unitAt(game, chosenHex)!;
+        const choices = targetsAt(chosenHex);
+        const target = choices.find((u) => u.id === chosenTarget) ?? choices[0];
+        const o = attackOdds(game, selUnit, target, pending.act as "shoot" | "suppress");
         detail = (
           <>
-            Target <b>{CARDS[target.id].name}</b>: {o.dice} dice, need <b>{o.need}+</b> · <b>{pct(o.chance)}</b> to {pending.act === "suppress" ? "pin" : "hit"}
-            <span className="yw-muted"> (cover +{o.cover}, range +{o.rangePenalty})</span>
+            Target <b>{CARDS[target.id].name}</b>: {o.dice} d10, need <b>{o.need}+</b> · <b>{pct(o.chance)}</b> to {pending.act === "suppress" ? "pin" : "hit"}
+            <span className="yw-muted">
+              {" "}
+              (armour {o.armor} + cover {o.cover} + range {o.rangePenalty}
+              {pending.act === "suppress" ? " − 1 suppress" : ""}
+              {selUnit.id === "sniper" ? ", marksman ignores cover" : ""})
+            </span>
+            {choices.length > 1 && (
+              <span className="yw-unit-pick">
+                {choices.map((u) => (
+                  <button key={u.id} aria-pressed={u.id === target.id} onClick={() => setChosenTarget(u.id)}>
+                    {CARDS[u.id].name} · {pct(attackOdds(game, selUnit, u, pending.act as "shoot" | "suppress").chance)}
+                  </button>
+                ))}
+              </span>
+            )}
           </>
         );
       } else if (chosenHex !== null && selUnit) {
-        const t = TERRAIN[sc.terrain[chosenHex]];
+        const t = TERRAIN[sc.terrain[chosenHex]!];
         detail = (
           <>
             Move {distance(sc, selUnit.hex, chosenHex)} hex to <b>{t.name}</b> <span className="yw-muted">({t.note})</span>
@@ -558,7 +671,10 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
               Bid this card — initiative {selDef.initiative}
             </button>
           )}
-          <p className="yw-muted">A bid card is discarded without using its actions. The cards you keep are your orders this round.</p>
+          <p className="yw-muted">
+            A bid card is discarded without using its actions. The cards you keep are your orders this round. On a tie,{" "}
+            {game.initiative === viewer ? "you keep" : `${SIDES[game.initiative].name} keeps`} the initiative token <InitToken /> and goes first.
+          </p>
           <CardInfo type={selCard.type} />
         </>
       );
@@ -606,9 +722,13 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       <header className="yw-top">
         <button className="yw-icon yw-menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menu" aria-expanded={menu}>☰</button>
         <div className="yw-score" aria-label="Victory points">
-          <b style={{ color: SIDES[0].light }}>● {SIDES[0].name} {game.players[0].vp}</b>
-          <span className="yw-muted">goal {sc.target} · round {game.round}</span>
-          <b style={{ color: SIDES[1].light }}>{game.players[1].vp} {SIDES[1].name} ■</b>
+          <b style={{ color: SIDES[0].light }}>
+            {shown.initiative === 0 && <InitToken />}● {SIDES[0].name} {shown.players[0].vp}
+          </b>
+          <span className="yw-muted" title={`Round ${shown.round}, first to ${sc.target} victory points`}>R{shown.round} · goal {sc.target}</span>
+          <b style={{ color: SIDES[1].light }}>
+            {shown.players[1].vp} {SIDES[1].name} ■{shown.initiative === 1 && <InitToken />}
+          </b>
         </div>
         <button className="yw-btn yw-forces-btn" onClick={() => setDrawer(true)}>Forces</button>
         {menu && (
@@ -632,23 +752,57 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
 
       <main className="yw-main">
         <MapView
-          state={game}
+          state={shown}
           scenario={sc}
-          targets={pending?.targets ?? []}
-          targetKind={pending ? (isAttack ? "attack" : "move") : null}
-          chosenHex={chosenHex}
-          focusHex={selUnit && selUnit.hex >= 0 ? selUnit.hex : null}
+          targets={inReplay ? [] : pending?.targets ?? []}
+          targetKind={pending && !inReplay ? (isAttack ? "attack" : "move") : null}
+          chosenHex={inReplay ? null : chosenHex}
+          focusHex={!inReplay && selUnit && selUnit.hex >= 0 ? selUnit.hex : null}
           inspectHex={inspect}
           onHexTap={onHexTap}
         />
-        {banner && (
-          <div key={ev!.n} className="yw-banner" role="status">
-            {banner}
+        {rows.length > 0 && (
+          <div key={bannerKey} className="yw-banner" role="status">
+            {rows}
           </div>
         )}
         {inspectBox}
+        <div className="yw-tools">
+          <button
+            onClick={() => {
+              setSel(null);
+              clearChoice();
+              setInspect(null);
+              setReplay(inReplay ? null : Number.MAX_SAFE_INTEGER);
+            }}
+            disabled={!saved.actions.length}
+            aria-pressed={inReplay}
+            aria-label={inReplay ? "Back to the game" : "Replay earlier actions"}
+          >
+            {inReplay ? "Live" : "⟲ Replay"}
+          </button>
+          <button className="yw-log-btn" onClick={() => setLogOpen(true)} aria-label="Battle log">
+            ☰ Log
+          </button>
+        </div>
       </main>
 
+      {inReplay ? (
+        <footer className="yw-bottom">
+          <div className="yw-replay">
+            <p>
+              Step {replayIndex + 1} of {replaySteps.length} · round {shown.round} ·{" "}
+              <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {shown.players[0].vp}</b> –{" "}
+              <b style={{ color: SIDES[1].light }}>{shown.players[1].vp} {SIDES[1].name}</b>
+            </p>
+            <button className="yw-icon" onClick={() => setReplay(0)} aria-label="First step">⏮</button>
+            <button className="yw-icon" onClick={() => setReplay(Math.max(0, replayIndex - 1))} aria-label="Previous step">◀</button>
+            <button className="yw-icon" onClick={() => setReplay(Math.min(replaySteps.length - 1, replayIndex + 1))} aria-label="Next step">▶</button>
+            <button className="yw-icon" onClick={() => setReplay(replaySteps.length - 1)} aria-label="Last step">⏭</button>
+            <button className="yw-btn yw-primary" onClick={() => setReplay(null)}>Back to game</button>
+          </div>
+        </footer>
+      ) : (
       <footer className="yw-bottom">
         {panel}
         <div className="yw-hand" aria-label="Your hand">
@@ -674,6 +828,13 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           {!hand.length && !bidCard && <p className="yw-muted yw-hand-empty">No cards in hand.</p>}
         </div>
       </footer>
+      )}
+
+      {logOpen && (
+        <Modal title="Battle log" onClose={() => setLogOpen(false)}>
+          <LogList game={game} />
+        </Modal>
+      )}
 
       <aside className={drawer ? "yw-side yw-side-open" : "yw-side"}>
         <header>
