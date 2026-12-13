@@ -6,8 +6,8 @@ export type Side = 0 | 1;
 export const other = (s: Side): Side => (s === 0 ? 1 : 0);
 
 export const SIDES = [
-  { name: "Tide", color: "#1f9e8f", dark: "#0f5a52", light: "#7df3e1" },
-  { name: "Ember", color: "#d9603b", dark: "#7c2f17", light: "#ffb59b" },
+  { name: "Elites", color: "#1f9e8f", dark: "#0f5a52", light: "#7df3e1" },
+  { name: "Nox", color: "#7a55d6", dark: "#3d2787", light: "#cdbcff" },
 ] as const;
 
 export type UnitId = "scout" | "troopA" | "troopB" | "gunner" | "sniper";
@@ -67,7 +67,7 @@ const trooper = (type: "troopA" | "troopB", initiative: number): CardDef => ({
   blurb: "Line squad. The only unit that can capture objectives.",
   actions: [
     { id: "move", name: "Advance", n: 2, text: "Move up to 2 hexes." },
-    { id: "shoot", name: "Fire", dice: 2, range: 4, text: "Attack with 2 dice, range 4." },
+    { id: "shoot", name: "Fire", dice: 2, range: 4, text: "Attack with 2 d10, range 4." },
     { id: "capture", name: "Capture", text: "Plant your flag on the objective this squad stands on." },
   ],
 });
@@ -103,17 +103,17 @@ export const CARDS: Record<CardType, CardDef> = {
     type: "scout",
     name: "Pathfinder",
     short: "PF",
-    initiative: 8,
+    initiative: 6,
     role: "unit",
-    blurb: "Fast and fragile. Clogs the enemy deck with Static.",
+    blurb: "Fast and hard to hit. Clogs the enemy deck with Static.",
     actions: [
-      { id: "move", name: "Dash", n: 3, text: "Move up to 3 hexes." },
-      { id: "shoot", name: "Fire", dice: 1, range: 3, text: "Attack with 1 die, range 3." },
+      { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes." },
+      { id: "shoot", name: "Fire", dice: 1, range: 3, text: "Attack with 1 d10, range 3." },
       { id: "sabotage", name: "Sabotage", range: 2, text: "If an enemy unit is within 2 hexes, the enemy adds a Static card to their discard pile." },
     ],
   },
   troopA: trooper("troopA", 5),
-  troopB: trooper("troopB", 4),
+  troopB: trooper("troopB", 5),
   gunner: {
     type: "gunner",
     name: "Heavy",
@@ -123,20 +123,20 @@ export const CARDS: Record<CardType, CardDef> = {
     blurb: "Slow fire support. Pins enemies in place.",
     actions: [
       { id: "move", name: "Reposition", n: 1, text: "Move 1 hex." },
-      { id: "shoot", name: "Barrage", dice: 3, range: 5, text: "Attack with 3 dice, range 5." },
-      { id: "suppress", name: "Suppress", dice: 3, range: 5, text: "3 dice at +1 to hit, range 5. A hit pins the target instead of removing a card." },
+      { id: "shoot", name: "Barrage", dice: 3, range: 5, text: "Attack with 3 d10, range 5." },
+      { id: "suppress", name: "Suppress", dice: 3, range: 5, text: "3 d10 at +1 to hit, range 5. A hit pins the target instead of removing a card." },
     ],
   },
   sniper: {
     type: "sniper",
     name: "Marksman",
     short: "MK",
-    initiative: 6,
+    initiative: 4,
     role: "unit",
     blurb: "Long range. Ignores cover and distance.",
     actions: [
       { id: "move", name: "Reposition", n: 1, text: "Move 1 hex." },
-      { id: "shoot", name: "Aimed shot", dice: 1, range: 7, text: "Attack with 1 die, range 7. Always hits on 4+." },
+      { id: "shoot", name: "Aimed shot", dice: 1, range: 7, text: "Attack with 1 d10, range 7. Needs the target's armour +2, whatever the cover or range." },
     ],
   },
   static: {
@@ -177,13 +177,17 @@ export const START_RESERVE: Partial<Record<CardType, number>> = {
 };
 
 export const HAND_SIZE = 4;
-export const BASE_TO_HIT = 4;
-export const SNIPER_TO_HIT = 4;
+/** Attacks roll ten-sided dice. */
+export const DIE = 10;
+/** Base defence of each unit: the roll an adjacent attacker needs in the open. */
+export const ARMOR: Record<UnitId, number> = { scout: 6, troopA: 5, troopB: 5, gunner: 5, sniper: 6 };
+/** Friendly units may share a hex, up to this many. */
+export const STACK_LIMIT = 3;
 export const ROUND_CAP = 40;
 
 // ---------------------------------------------------------------- terrain
 
-export type Terrain = "plains" | "woods" | "ridge" | "ruins" | "water";
+export type Terrain = "plains" | "woods" | "ridge" | "ruins" | "water" | "bridge";
 
 export const TERRAIN: Record<Terrain, { name: string; cover: number; passable: boolean; note: string }> = {
   plains: { name: "Open ground", cover: 0, passable: true, note: "No cover." },
@@ -191,6 +195,7 @@ export const TERRAIN: Record<Terrain, { name: string; cover: number; passable: b
   ridge: { name: "Ridge", cover: 1, passable: true, note: "Cover +1." },
   ruins: { name: "Ruins", cover: 2, passable: true, note: "Cover +2." },
   water: { name: "Water", cover: 0, passable: false, note: "Impassable. Units can shoot across." },
+  bridge: { name: "Bridge", cover: 0, passable: true, note: "The way across the water. No cover." },
 };
 
 const TERRAIN_CHARS: Record<string, Terrain> = {
@@ -199,6 +204,7 @@ const TERRAIN_CHARS: Record<string, Terrain> = {
   r: "ridge",
   u: "ruins",
   "~": "water",
+  b: "bridge",
 };
 
 export interface Scenario {
@@ -207,11 +213,14 @@ export interface Scenario {
   blurb: string;
   cols: number;
   rows: number;
-  terrain: Terrain[];
+  /** One entry per grid cell; null where the map has no hex. */
+  terrain: (Terrain | null)[];
   /** hex index -> victory points per round while held */
   objectives: Record<number, number>;
-  /** starting hex per unit, for side 0 (bottom). Side 1 is rotated 180°. */
+  /** starting hex per unit, for side 0 (bottom). Side 1 is mirrored. */
   starts: Record<UnitId, number>;
+  /** Spawn hex for side 0, where reinforced units return to the board. Side 1 is mirrored. */
+  spawn: number;
   target: number;
 }
 
@@ -222,16 +231,18 @@ function makeScenario(def: {
   map: string[];
   objectives: Array<[col: number, row: number, value: number]>;
   starts: Record<UnitId, [col: number, row: number]>;
+  spawn: [col: number, row: number];
   target: number;
 }): Scenario {
   const rows = def.map.length;
   const cols = def.map[0].length;
-  const terrain = def.map.flatMap((line) => [...line].map((ch) => TERRAIN_CHARS[ch]));
+  const terrain = def.map.flatMap((line) => [...line].map((ch) => TERRAIN_CHARS[ch] ?? null));
   const objectives: Record<number, number> = {};
   for (const [c, r, v] of def.objectives) objectives[r * cols + c] = v;
   const starts = {} as Record<UnitId, number>;
   for (const id of UNIT_IDS) starts[id] = def.starts[id][1] * cols + def.starts[id][0];
-  return { id: def.id, name: def.name, blurb: def.blurb, cols, rows, terrain, objectives, starts, target: def.target };
+  const spawn = def.spawn[1] * cols + def.spawn[0];
+  return { id: def.id, name: def.name, blurb: def.blurb, cols, rows, terrain, objectives, starts, spawn, target: def.target };
 }
 
 export const SCENARIOS: Scenario[] = [
@@ -240,51 +251,47 @@ export const SCENARIOS: Scenario[] = [
     name: "Crossroads",
     blurb: "A ridge and two ruined farms in the centre. Balanced and quick to learn.",
     map: [
-      "..w....",
+      " ..w.. ",
       ".w...u.",
-      "...r.~.",
-      "w.~..w.",
+      "..r.~..",
       ".u.r.u.",
-      ".w..~.w",
-      ".~.r...",
-      ".u...w.",
-      "....w..",
+      "..r.~..",
+      ".w...u.",
+      " ..w.. ",
     ],
     objectives: [
-      [3, 4, 3],
-      [1, 4, 2],
-      [5, 4, 2],
-      [3, 2, 1],
-      [3, 6, 1],
+      [3, 3, 2],
+      [1, 3, 1],
+      [5, 3, 1],
+      [2, 2, 1],
+      [2, 4, 1],
     ],
-    starts: { scout: [3, 7], troopA: [2, 7], troopB: [4, 7], gunner: [3, 8], sniper: [5, 8] },
-    target: 15,
+    starts: { scout: [3, 5], troopA: [2, 5], troopB: [4, 5], gunner: [2, 6], sniper: [4, 6] },
+    spawn: [3, 6],
+    target: 8,
   }),
   makeScenario({
     id: "riverline",
     name: "River Line",
-    blurb: "A river splits the field. Two fords decide who gets across.",
+    blurb: "A small field cut by a river. Two bridges are the only way across.",
     map: [
-      "...w...",
-      ".u...w.",
-      "w..r...",
-      "..w...u",
-      "~~.~.~~",
-      "u...w..",
-      "...r..w",
-      ".w...u.",
-      "...w...",
+      " w.u ",
+      "..r..",
+      "w...u",
+      "~b~b~",
+      "w...u",
+      "..r..",
+      " w.u ",
     ],
     objectives: [
-      [2, 4, 2],
-      [4, 4, 2],
-      [3, 2, 1],
-      [3, 6, 1],
-      [6, 3, 2],
-      [0, 5, 2],
+      [1, 3, 1],
+      [3, 3, 1],
+      [2, 2, 1],
+      [2, 4, 1],
     ],
-    starts: { scout: [3, 7], troopA: [2, 7], troopB: [4, 7], gunner: [2, 8], sniper: [4, 8] },
-    target: 16,
+    starts: { scout: [2, 5], troopA: [1, 5], troopB: [3, 5], gunner: [1, 6], sniper: [3, 6] },
+    spawn: [2, 6],
+    target: 6,
   }),
 ];
 
@@ -306,7 +313,9 @@ export function neighbors(sc: Scenario, hex: number): number[] {
   for (const [dc, dr] of r & 1 ? ODD_DIRS : EVEN_DIRS) {
     const nc = c + dc;
     const nr = r + dr;
-    if (nc >= 0 && nc < sc.cols && nr >= 0 && nr < sc.rows) out.push(nr * sc.cols + nc);
+    if (nc >= 0 && nc < sc.cols && nr >= 0 && nr < sc.rows && sc.terrain[nr * sc.cols + nc]) {
+      out.push(nr * sc.cols + nc);
+    }
   }
   return out;
 }
@@ -321,6 +330,9 @@ export function distance(sc: Scenario, a: number, b: number): number {
   return Math.max(Math.abs(dx), Math.abs(dz), Math.abs(dx + dz));
 }
 
-/** Rotate a hex 180° around the map centre (maps side 0 starts to side 1). */
-export const mirrorHex = (sc: Scenario, hex: number) =>
-  (sc.rows - 1 - rowOf(sc, hex)) * sc.cols + (sc.cols - 1 - colOf(sc, hex));
+/**
+ * Reflect a hex top to bottom (maps side 0 starts to side 1). With an odd
+ * number of rows this is an exact mirror of the hex grid, so both sides get
+ * the same geometry; a 180° rotation would not be.
+ */
+export const mirrorHex = (sc: Scenario, hex: number) => (sc.rows - 1 - rowOf(sc, hex)) * sc.cols + colOf(sc, hex);

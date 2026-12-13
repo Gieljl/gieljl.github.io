@@ -1,6 +1,6 @@
 import * as React from "react";
-import { CARDS, SIDES, Scenario, Side, TERRAIN, colOf, rowOf } from "./engine/data";
-import { GameState, strength } from "./engine/engine";
+import { CARDS, SIDES, Scenario, Side, TERRAIN, colOf, mirrorHex, rowOf } from "./engine/data";
+import { GameState, Unit, strength } from "./engine/engine";
 import { GlyphShape } from "./Glyph";
 
 const S = 40;
@@ -43,9 +43,23 @@ function TerrainArt({ terrain, x, y }: { terrain: string; x: number; y: number }
       );
     case "water":
       return (
-        <g className="yw-art" fill="none" stroke="#3f7396" strokeWidth="2" strokeLinecap="round">
-          {[-12, 0, 12].map((dy) => (
-            <path key={dy} d={`M${x - 20} ${y + dy}q5 -5 10 0t10 0t10 0t10 0`} />
+        <g pointerEvents="none">
+          <g className="yw-art" fill="none" stroke="#3f7396" strokeWidth="2" strokeLinecap="round">
+            {[-14, 14].map((dy) => (
+              <path key={dy} d={`M${x - 20} ${y + dy}q5 -5 10 0t10 0t10 0t10 0`} />
+            ))}
+          </g>
+          {/* no-entry mark: units cannot move onto this hex */}
+          <circle cx={x} cy={y} r="9" fill="#f3f0e4" stroke="#8c1c1c" strokeWidth="3" />
+          <path d={`M${x - 6} ${y + 6}L${x + 6} ${y - 6}`} stroke="#8c1c1c" strokeWidth="3" strokeLinecap="round" />
+        </g>
+      );
+    case "bridge":
+      return (
+        <g pointerEvents="none">
+          <rect x={x - 13} y={y - 33} width="26" height="66" fill="#a37c4c" stroke="#4f3a1f" strokeWidth="2" />
+          {[-22, -11, 0, 11, 22].map((dy) => (
+            <path key={dy} d={`M${x - 13} ${y + dy}h26`} stroke="#4f3a1f" strokeWidth="1.5" opacity="0.6" />
           ))}
         </g>
       );
@@ -53,6 +67,12 @@ function TerrainArt({ terrain, x, y }: { terrain: string; x: number; y: number }
       return null;
   }
 }
+
+const SPREAD: Array<Array<[number, number]>> = [
+  [[0, 0]],
+  [[-17, 0], [17, 0]],
+  [[0, -11], [-19, 12], [19, 12]],
+];
 
 export interface MapProps {
   state: GameState;
@@ -160,11 +180,27 @@ export function MapView(props: MapProps) {
   };
 
   const targetSet = new Set(targets);
-  const ev = state.event;
+  // Spawn hexes: side 0 at the bottom, side 1 mirrored at the top.
+  const spawns: Array<[number, Side]> = [
+    [sc.spawn, 0],
+    [mirrorHex(sc, sc.spawn), 1],
+  ];
+  const ev = state.events.find((e) => e.kind === "move" || e.kind === "attack");
   const trail =
     ev && (ev.kind === "move" || ev.kind === "attack")
       ? { a: hexCenter(sc, ev.from), b: hexCenter(sc, ev.to), attack: ev.kind === "attack", side: ev.side }
       : null;
+
+  // Friendly units can share a hex: shrink them and spread them over the hex
+  // (two side by side, three in a triangle) so none overlap.
+  const byHex = new Map<number, Unit[]>();
+  for (const u of state.units) if (u.hex >= 0) byHex.set(u.hex, [...(byHex.get(u.hex) ?? []), u]);
+  const place = (u: Unit) => {
+    const group = byHex.get(u.hex)!;
+    const n = Math.min(group.length, 3);
+    const [dx, dy] = SPREAD[n - 1][group.indexOf(u) % n];
+    return { dx, dy, scale: n === 1 ? 1 : n === 2 ? 0.62 : 0.55 };
+  };
 
   return (
     <div className="yw-map">
@@ -182,6 +218,7 @@ export function MapView(props: MapProps) {
       >
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
           {sc.terrain.map((terrain, hex) => {
+            if (!terrain) return null;
             const { x, y } = hexCenter(sc, hex);
             const cover = TERRAIN[terrain].cover;
             const value = sc.objectives[hex];
@@ -229,6 +266,21 @@ export function MapView(props: MapProps) {
             );
           })}
 
+          {spawns.map(([hex, side]) => {
+            const { x, y } = hexCenter(sc, hex);
+            return (
+              <g key={`spawn-${side}`} pointerEvents="none">
+                <polygon points={hexPoints(x, y, S - 7)} fill="none" stroke={SIDES[side].color} strokeWidth="3" strokeDasharray="2 5" strokeLinecap="round" />
+                <g transform={`translate(${x - 24} ${y + 4})`}>
+                  <title>{`${SIDES[side].name} spawn hex`}</title>
+                  <circle r="9" fill={SIDES[side].color} stroke="#10130f" strokeWidth="1.5" />
+                  <circle r="4.5" fill="none" stroke="#fff" strokeWidth="1.8" />
+                  <path d="M0 -7.5V7.5M-7.5 0H7.5" stroke="#fff" strokeWidth="1.8" />
+                </g>
+              </g>
+            );
+          })}
+
           {trail && (
             <g key={ev!.n} className="yw-trail" pointerEvents="none">
               <line
@@ -248,7 +300,10 @@ export function MapView(props: MapProps) {
           {state.units
             .filter((u) => u.hex >= 0)
             .map((u) => {
-              const { x, y } = hexCenter(sc, u.hex);
+              const c = hexCenter(sc, u.hex);
+              const slot = place(u);
+              const x = c.x + slot.dx;
+              const y = c.y + slot.dy;
               const n = strength(state, u.side, u.id);
               const side = SIDES[u.side];
               const pillW = n * 7 + 5;
@@ -256,7 +311,7 @@ export function MapView(props: MapProps) {
                 <g
                   key={`${u.side}-${u.id}`}
                   className="yw-token"
-                  style={{ transform: `translate(${x}px, ${y}px)` }}
+                  style={{ transform: `translate(${x}px, ${y}px) scale(${slot.scale})` }}
                   pointerEvents="none"
                 >
                   {u.pinned && <circle r="24" fill="none" stroke="#111" strokeWidth="5" strokeDasharray="5 5" />}
