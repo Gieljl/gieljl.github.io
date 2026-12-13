@@ -1,6 +1,9 @@
 import * as React from "react";
 
-export type ActiveGame = "yasat" | "regicide" | "flip7";
+export type ActiveGame = "yasat" | "regicide" | "flip7" | "yasatwar";
+
+/** YasatWar is also reachable directly at this path. */
+export const YASATWAR_PATH = "/yasatwar";
 
 export interface GameDefinition {
   id: ActiveGame;
@@ -34,6 +37,13 @@ export const GAMES: Record<ActiveGame, GameDefinition> = {
     darkColor: "#5fc4c1",
     lightColor: "#1B3A8A",
     tagline: "Press your luck — first to 200.",
+  },
+  yasatwar: {
+    id: "yasatwar",
+    label: "YasatWar",
+    darkColor: "#e9c46a",
+    lightColor: "#8a6a12",
+    tagline: "Deck-building skirmish on a hex map.",
   },
 };
 

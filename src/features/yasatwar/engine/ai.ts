@@ -1,0 +1,135 @@
+// A simple greedy opponent for offline play. It scores every legal
+// (card, action, target) and plays the best one.
+
+import { CARDS, CardType, Side, TERRAIN, UnitId, distance, other } from "./data";
+import {
+  Action,
+  Card,
+  GameState,
+  attackOdds,
+  cardOptions,
+  liveUnits,
+  reinforceable,
+  scenarioOf,
+  strength,
+  unitAt,
+  unitOf,
+} from "./engine";
+
+interface Scored {
+  action: Action;
+  score: number;
+}
+
+function reinforcePicks(state: GameState, side: Side, n: number): CardType[] {
+  const reserve = { ...state.players[side].reserve };
+  const have = (t: CardType) => strength(state, side, t);
+  const picks: CardType[] = [];
+  const extra: Partial<Record<CardType, number>> = {};
+  for (let i = 0; i < n; i++) {
+    const choices = reinforceable(state, side).filter((t) => reserve[t] > 0);
+    if (!choices.length) break;
+    const weight = (t: CardType) =>
+      have(t) + (extra[t] ?? 0) - (t === "troopA" || t === "troopB" ? 1.5 : t === "gunner" ? 0.5 : 0);
+    choices.sort((a, b) => weight(a) - weight(b));
+    const pick = choices[0];
+    picks.push(pick);
+    reserve[pick] -= 1;
+    extra[pick] = (extra[pick] ?? 0) + 1;
+  }
+  return picks;
+}
+
+function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
+  const sc = scenarioOf(state);
+  const foes = liveUnits(state, other(side));
+  const out: Scored[] = [];
+  const base = { t: "play" as const, side, cardId: card.id };
+  const unit = CARDS[card.type].role === "unit" ? unitOf(state, side, card.type as UnitId) : null;
+  const wanted = Object.keys(sc.objectives)
+    .map(Number)
+    .filter((h) => state.flags[h] !== side);
+  const nearest = (hex: number, targets: number[]) =>
+    targets.length ? Math.min(...targets.map((t) => distance(sc, hex, t))) : 0;
+
+  for (const option of cardOptions(state, side, card)) {
+    if (!option.enabled) continue;
+    switch (option.act) {
+      case "hold":
+        out.push({ action: { ...base, act: "hold" }, score: 0 });
+        break;
+      case "recover":
+        out.push({ action: { ...base, act: "recover" }, score: 15 });
+        break;
+      case "rally":
+        out.push({ action: { ...base, act: "rally" }, score: 100 });
+        break;
+      case "clear":
+        out.push({ action: { ...base, act: "clear" }, score: 8 });
+        break;
+      case "sabotage":
+        out.push({ action: { ...base, act: "sabotage" }, score: 9 });
+        break;
+      case "reinforce":
+        out.push({
+          action: { ...base, act: "reinforce", picks: reinforcePicks(state, side, option.spec.n ?? 1) },
+          score: 13 + state.round * 0.5,
+        });
+        break;
+      case "capture":
+        out.push({ action: { ...base, act: "capture" }, score: 50 + 10 * sc.objectives[unit!.hex] });
+        break;
+      case "shoot":
+      case "suppress":
+        for (const hex of option.targets!) {
+          const target = unitAt(state, hex)!;
+          const odds = attackOdds(state, unit!, hex, option.act);
+          const left = strength(state, target.side, target.id);
+          const value =
+            option.act === "suppress"
+              ? 12
+              : 26 + (left === 1 ? 22 : 0) + (target.id === "troopA" || target.id === "troopB" ? 6 : 0);
+          out.push({ action: { ...base, act: option.act, hex }, score: odds.chance * value });
+        }
+        break;
+      case "move":
+        for (const hex of option.targets!) {
+          const cover = TERRAIN[sc.terrain[hex]].cover - TERRAIN[sc.terrain[unit!.hex]].cover;
+          let score: number;
+          if (unit!.id === "troopA" || unit!.id === "troopB") {
+            score = 8 * (nearest(unit!.hex, wanted) - nearest(hex, wanted)) + cover;
+            if (hex in sc.objectives && state.flags[hex] !== side) score += 6;
+          } else {
+            const ideal = unit!.id === "sniper" ? 5 : unit!.id === "gunner" ? 4 : 2;
+            const foeHexes = foes.map((f) => f.hex);
+            score =
+              4 * (Math.abs(nearest(unit!.hex, foeHexes) - ideal) - Math.abs(nearest(hex, foeHexes) - ideal)) +
+              2 * cover;
+          }
+          out.push({ action: { ...base, act: "move", hex }, score });
+        }
+        break;
+    }
+  }
+  return out;
+}
+
+const best = (items: Scored[]): Scored => items.reduce((a, b) => (b.score > a.score ? b : a));
+
+/** The AI's next action for `side`, or null if it has nothing to do. */
+export function aiAction(state: GameState, side: Side): Action | null {
+  const hand = state.players[side].hand;
+  if (state.phase === "bid") {
+    if (state.bidReady[side] || !hand.length) return null;
+    // Bid the card we would miss least; break ties with higher initiative.
+    const ranked = hand
+      .map((card) => ({
+        card,
+        value: card.type === "static" ? -1 : best(scoreCard(state, side, card)).score,
+      }))
+      .sort((a, b) => a.value - b.value || CARDS[b.card.type].initiative - CARDS[a.card.type].initiative);
+    return { t: "bid", side, cardId: ranked[0].card.id };
+  }
+  if (state.phase !== "play" || state.active !== side || !hand.length) return null;
+  return best(hand.flatMap((card) => scoreCard(state, side, card))).action;
+}

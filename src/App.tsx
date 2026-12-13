@@ -45,19 +45,24 @@ import { RegicideProvider, useRegicide } from "./features/regicide/RegicideConte
 import { RegicideGame } from "./features/regicide/RegicideGame";
 import { Flip7Provider, useFlip7 } from "./features/flip7/Flip7Context";
 import { Flip7Game } from "./features/flip7/Flip7Game";
+import { YasatWarGame } from "./features/yasatwar/YasatWarGame";
 import {
   ActiveGame,
   GAMES,
   GameSelectionProvider,
+  YASATWAR_PATH,
   useGameSelection,
 } from "./features/gameSelection/gameSelectionContext";
+
+const isYasatWarPath = () =>
+  window.location.pathname.replace(/\/+$/, "") === YASATWAR_PATH;
 
 const ColorModeContext = React.createContext({ toggleColorMode: () => {} });
 
 function App() {
   const regicide = useRegicide();
   const flip7 = useFlip7();
-  const { setActiveGame } = useGameSelection();
+  const { activeGame, setActiveGame } = useGameSelection();
   const colorMode = React.useContext(ColorModeContext);
   const gameStatus = useSelector((state: RootState) => state.game.status);
   const gameView = useSelector((state: RootState) => state.game.view);
@@ -137,6 +142,11 @@ function App() {
       window.location.reload();
     }
   }, [validRender]);
+
+  // YasatWar is a full-screen game with its own menu: no app bar around it.
+  if (activeGame === "yasatwar") {
+    return <YasatWarGame onExit={() => setActiveGame("yasat")} />;
+  }
 
   return (
     <Stack
@@ -280,7 +290,25 @@ function App() {
 
 export default function ToggleColorMode() {
   const [mode, setMode] = React.useState<"light" | "dark">("dark");
-  const [activeGame, setActiveGame] = React.useState<ActiveGame>("yasat");
+  const [activeGame, setActiveGameState] = React.useState<ActiveGame>(() =>
+    isYasatWarPath() ? "yasatwar" : "yasat"
+  );
+  // Keep the address bar in step: /yasatwar opens YasatWar directly.
+  const setActiveGame = React.useCallback((game: ActiveGame) => {
+    const path = game === "yasatwar" ? YASATWAR_PATH : "/";
+    if (isYasatWarPath() !== (game === "yasatwar")) {
+      window.history.pushState(null, "", path);
+    }
+    setActiveGameState(game);
+  }, []);
+  React.useEffect(() => {
+    const onPop = () =>
+      setActiveGameState((current) =>
+        isYasatWarPath() ? "yasatwar" : current === "yasatwar" ? "yasat" : current
+      );
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const colorMode = React.useMemo(
     () => ({
       toggleColorMode: () => {
@@ -291,7 +319,7 @@ export default function ToggleColorMode() {
   );
   const gameSelection = React.useMemo(
     () => ({ activeGame, setActiveGame }),
-    [activeGame]
+    [activeGame, setActiveGame]
   );
   // Different colors for light and dark mode
   const theme = React.useMemo(() => {
