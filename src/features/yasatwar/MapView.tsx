@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CARDS, SIDES, Scenario, Side, TERRAIN, colOf, rowOf } from "./engine/data";
+import { CARDS, SIDES, Scenario, Side, TERRAIN, colOf, mirrorHex, rowOf } from "./engine/data";
 import { GameState, Unit, strength } from "./engine/engine";
 import { GlyphShape } from "./Glyph";
 
@@ -180,6 +180,11 @@ export function MapView(props: MapProps) {
   };
 
   const targetSet = new Set(targets);
+  // Spawn hexes: side 0 at the bottom, side 1 mirrored at the top.
+  const spawns: Array<[number, Side]> = [
+    [sc.spawn, 0],
+    [mirrorHex(sc, sc.spawn), 1],
+  ];
   const ev = state.events.find((e) => e.kind === "move" || e.kind === "attack");
   const trail =
     ev && (ev.kind === "move" || ev.kind === "attack")
@@ -257,6 +262,21 @@ export function MapView(props: MapProps) {
                 {hex === focusHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-focus" />}
                 {hex === inspectHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-inspect" />}
                 {hex === chosenHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-chosen" />}
+              </g>
+            );
+          })}
+
+          {spawns.map(([hex, side]) => {
+            const { x, y } = hexCenter(sc, hex);
+            return (
+              <g key={`spawn-${side}`} pointerEvents="none">
+                <polygon points={hexPoints(x, y, S - 7)} fill="none" stroke={SIDES[side].color} strokeWidth="3" strokeDasharray="2 5" strokeLinecap="round" />
+                <g transform={`translate(${x - 24} ${y + 4})`}>
+                  <title>{`${SIDES[side].name} spawn hex`}</title>
+                  <circle r="9" fill={SIDES[side].color} stroke="#10130f" strokeWidth="1.5" />
+                  <circle r="4.5" fill="none" stroke="#fff" strokeWidth="1.8" />
+                  <path d="M0 -7.5V7.5M-7.5 0H7.5" stroke="#fff" strokeWidth="1.8" />
+                </g>
               </g>
             );
           })}

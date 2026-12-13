@@ -217,8 +217,10 @@ export interface Scenario {
   terrain: (Terrain | null)[];
   /** hex index -> victory points per round while held */
   objectives: Record<number, number>;
-  /** starting hex per unit, for side 0 (bottom). Side 1 is rotated 180°. */
+  /** starting hex per unit, for side 0 (bottom). Side 1 is mirrored. */
   starts: Record<UnitId, number>;
+  /** Spawn hex for side 0, where reinforced units return to the board. Side 1 is mirrored. */
+  spawn: number;
   target: number;
 }
 
@@ -229,6 +231,7 @@ function makeScenario(def: {
   map: string[];
   objectives: Array<[col: number, row: number, value: number]>;
   starts: Record<UnitId, [col: number, row: number]>;
+  spawn: [col: number, row: number];
   target: number;
 }): Scenario {
   const rows = def.map.length;
@@ -238,7 +241,8 @@ function makeScenario(def: {
   for (const [c, r, v] of def.objectives) objectives[r * cols + c] = v;
   const starts = {} as Record<UnitId, number>;
   for (const id of UNIT_IDS) starts[id] = def.starts[id][1] * cols + def.starts[id][0];
-  return { id: def.id, name: def.name, blurb: def.blurb, cols, rows, terrain, objectives, starts, target: def.target };
+  const spawn = def.spawn[1] * cols + def.spawn[0];
+  return { id: def.id, name: def.name, blurb: def.blurb, cols, rows, terrain, objectives, starts, spawn, target: def.target };
 }
 
 export const SCENARIOS: Scenario[] = [
@@ -263,6 +267,7 @@ export const SCENARIOS: Scenario[] = [
       [2, 4, 1],
     ],
     starts: { scout: [3, 5], troopA: [2, 5], troopB: [4, 5], gunner: [2, 6], sniper: [4, 6] },
+    spawn: [3, 6],
     target: 8,
   }),
   makeScenario({
@@ -285,6 +290,7 @@ export const SCENARIOS: Scenario[] = [
       [2, 4, 1],
     ],
     starts: { scout: [2, 5], troopA: [1, 5], troopB: [3, 5], gunner: [1, 6], sniper: [3, 6] },
+    spawn: [2, 6],
     target: 6,
   }),
 ];

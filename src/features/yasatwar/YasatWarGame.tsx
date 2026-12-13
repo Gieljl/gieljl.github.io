@@ -4,6 +4,7 @@ import {
   CARDS,
   ARMOR,
   CARD_TYPES,
+  STACK_LIMIT,
   CardType,
   DIE,
   SCENARIOS,
@@ -27,6 +28,7 @@ import {
   cardOptions,
   newGame,
   reinforceable,
+  spawnHex,
   strength,
   unitsAt,
   unitOf,
@@ -144,7 +146,7 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
             </h3>
             <p className="yw-muted">
               {p.vp} VP · +{perRound[side]} per round
-              {mine ? ` · deck ${p.deck.length} · discard ${p.discard.length + p.played.length}` : ` · ${p.hand.length} in hand`}
+              {mine ? ` · deck ${p.deck.length} · discard ${p.discard.length} · played ${p.played.length}` : ` · ${p.hand.length} in hand`}
             </p>
             <table>
               <thead>
@@ -159,17 +161,20 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
                 {CARD_TYPES.map((type) => {
                   const inPlay = strength(game, side, type);
                   if (type === "static" && inPlay === 0) return null;
-                  const dead = CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0;
+                  const off = CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0;
                   return (
-                    <tr key={type} className={dead ? "yw-dead" : undefined} onClick={() => onInfo(type)}>
+                    <tr key={type} className={off ? "yw-off" : undefined} onClick={() => onInfo(type)}>
                       <td>
                         <span className="yw-chip" style={{ background: SIDES[side].color }}>
                           <Glyph type={type} size={18} />
                         </span>
                         {CARDS[type].name}
                       </td>
-                      <td>{dead ? "out" : inPlay}</td>
-                      <td className={p.reserve[type] > 0 && !dead ? "yw-reserve" : undefined}>
+                      <td>
+                        {inPlay}
+                        {off && <span className="yw-off-tag" title="Off the board: reinforce to return at the spawn hex">off</span>}
+                      </td>
+                      <td className={p.reserve[type] > 0 ? "yw-reserve" : undefined}>
                         {type === "static" ? "–" : p.reserve[type]}
                       </td>
                       <td>{type === "static" ? "–" : p.lost[type]}</td>
@@ -227,7 +232,7 @@ function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
       window.clearTimeout(stop);
     };
   }, [rolling, ev.rolls]);
-  const label = { miss: "Miss", hit: "Hit — card removed", eliminated: "Hit — unit eliminated", pinned: "Pinned" }[ev.result];
+  const label = { miss: "Miss", hit: "Hit — card removed", eliminated: "Hit — unit off the board", pinned: "Pinned" }[ev.result];
   return (
     <>
       <span>
@@ -249,9 +254,16 @@ function ReinforceDialog({ game, side, max, onConfirm, onClose }: { game: GameSt
   const p = game.players[side];
   const types = reinforceable(game, side);
   const count = (t: CardType) => picks.filter((x) => x === t).length;
+  const isOff = (t: CardType) => CARDS[t].role === "unit" && unitOf(game, side, t as UnitId).hex < 0;
+  // Units returning to the board all land on the spawn hex, which has limited room.
+  const room = STACK_LIMIT - unitsAt(game, spawnHex(game, side)).length;
+  const returning = new Set(picks.filter(isOff)).size;
+  const blocked = (t: CardType) => isOff(t) && count(t) === 0 && returning >= room;
   return (
     <Modal title={`Reinforce — pick up to ${max}`} onClose={onClose} wide>
-      <p className="yw-muted">Picked cards go to your discard pile and join your deck at the next reshuffle. More cards of a unit means it acts more often and survives more hits.</p>
+      <p className="yw-muted">
+        Picked cards go to your discard pile and join your deck at the next reshuffle. More cards of a unit means it acts more often and survives more hits. A unit that is off the board returns at your spawn hex ⊕.
+      </p>
       <div className="yw-pick-list">
         {types.map((type) => {
           const def = CARDS[type];
@@ -269,13 +281,18 @@ function ReinforceDialog({ game, side, max, onConfirm, onClose }: { game: GameSt
                 <span className="yw-muted">
                   In play {strength(game, side, type)} · reserve {p.reserve[type] - n}
                 </span>
+                {CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0 && (
+                  <span className="yw-return">
+                    {blocked(type) ? "Off the board: no room left on your spawn hex this time" : "Off the board: returns at your spawn hex ⊕"}
+                  </span>
+                )}
               </div>
               <div className="yw-stepper">
                 <button onClick={() => setPicks((ps) => { const i = ps.indexOf(type); return ps.filter((_, j) => j !== i); })} disabled={!n} aria-label={`Remove ${def.name}`}>
                   −
                 </button>
                 <b>{n}</b>
-                <button onClick={() => setPicks((ps) => [...ps, type])} disabled={picks.length >= max || n >= p.reserve[type]} aria-label={`Add ${def.name}`}>
+                <button onClick={() => setPicks((ps) => [...ps, type])} disabled={picks.length >= max || n >= p.reserve[type] || blocked(type)} aria-label={`Add ${def.name}`}>
                   +
                 </button>
               </div>
@@ -308,7 +325,9 @@ function Rules() {
       <h3>Cards and units</h3>
       <p>A unit card orders the matching token on the map. Command cards (Captain, Adjutant) draw cards, bring in reinforcements from your reserve, or remove Static. Only Rifles squads can capture objectives; a flag stays until an enemy squad captures the hex.</p>
       <h3>Attacks</h3>
-      <p>Roll the listed number of ten-sided dice (d10). Any die that reaches the target's defence hits. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus 1 for every hex beyond the adjacent one. The Marksman ignores cover and range: it always needs armour +2. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. A unit with no cards left is eliminated. The dots under a token show how many cards it has.</p>
+      <p>Roll the listed number of ten-sided dice (d10). Any die that reaches the target's defence hits. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus 1 for every hex beyond the adjacent one. The Marksman ignores cover and range: it always needs armour +2. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
+      <h3>Spawn hex ⊕</h3>
+      <p>Each side has a spawn hex at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
       <h3>Pinned and Static</h3>
       <p>A pinned unit must spend its next card to recover. Static cards do nothing: they are added by enemy Pathfinders and clog your hand until a command card clears them.</p>
       <h3>Terrain</h3>
@@ -809,7 +828,8 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           <div className="yw-hand-label" style={{ color: SIDES[viewer].light }}>
             <b>{SIDES[viewer].name}</b>
             <span>deck {me.deck.length}</span>
-            <span>discard {me.discard.length + me.played.length}</span>
+            <span>discard {me.discard.length}</span>
+            <span>played {me.played.length}</span>
           </div>
           {bidCard && <CardFace card={bidCard} side={viewer} dim tag="Your bid" />}
           {hand.map((card) => (

@@ -722,9 +722,21 @@
   color: var(--accent);
   font-weight: 800;
 }
-.yw-dead {
-  opacity: 0.45;
-  text-decoration: line-through;
+.yw-off td:first-child {
+  opacity: 0.55;
+}
+.yw-off-tag {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #5a2a1f;
+  color: #ffb59b;
+  font-size: 11px;
+  font-weight: 700;
+}
+.yw-return {
+  color: var(--accent);
+  font-weight: 600;
 }
 .yw-log {
   margin: 6px 0 0;

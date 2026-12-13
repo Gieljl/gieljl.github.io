@@ -1,6 +1,6 @@
 import { CARDS, SCENARIOS, Side, distance, getScenario, mirrorHex, neighbors } from "./data";
 import { aiAction } from "./ai";
-import { GameState, applyAction, cardOptions, newGame, strength, unitOf, viewFor } from "./engine";
+import { GameState, applyAction, cardOptions, newGame, spawnHex, strength, unitOf, viewFor } from "./engine";
 
 const play = (state: GameState, maxSteps = 5000) => {
   let steps = 0;
@@ -87,19 +87,47 @@ describe("yasatwar engine", () => {
     gunner.hex = neighbors(getScenario("crossroads"), target.hex).find((h) => !s.units.some((u) => u.hex === h))!;
     let state = s;
     const removed: number[] = [];
-    for (let i = 0; i < 200 && removed.length < 3; i++) {
+    for (let i = 0; i < 400 && unitOf(state, 1, "troopA").hex >= 0; i++) {
       state.players[0].hand = [{ id: 5000 + i, type: "gunner" }, { id: 6000 + i, type: "static" }];
       const before = new Set([...state.players[1].hand, ...state.players[1].discard, ...state.players[1].deck].map((c) => c.id));
       state = applyAction(state, { t: "play", side: 0, cardId: 5000 + i, act: "shoot", target: "troopA" });
       const after = new Set([...state.players[1].hand, ...state.players[1].discard, ...state.players[1].deck].map((c) => c.id));
       for (const id of [801, 802, 803]) if (before.has(id) && !after.has(id)) removed.push(id);
+      if (removed.length < 3) expect(unitOf(state, 1, "troopA").hex).toBeGreaterThanOrEqual(0);
       if (state.phase === "over") break;
       state.phase = "play";
       state.active = 0;
     }
     expect(all().length).toBeGreaterThan(0);
     expect(removed).toEqual([801, 802, 803]);
+    // the hit after the last card is gone takes the unit off the board
     expect(unitOf(state, 1, "troopA").hex).toBe(-1);
+  });
+
+  it("cards played this round are safe from hits and reach the discard pile at round end", () => {
+    let s = newGame("crossroads", 8);
+    s = applyAction(s, { t: "bid", side: 0, cardId: s.players[0].hand[0].id });
+    s = applyAction(s, { t: "bid", side: 1, cardId: s.players[1].hand[0].id });
+    expect(s.players[0].played).toHaveLength(1);
+    expect(s.players[1].played).toHaveLength(1);
+    while (s.round === 1 && s.phase === "play") s = applyAction(s, aiAction(s, s.active)!);
+    expect(s.players[0].played).toHaveLength(0);
+    expect(s.players[1].played).toHaveLength(0);
+  });
+
+  it("a unit off the board returns at the spawn hex when reinforced", () => {
+    const s = newGame("crossroads", 9);
+    const sc = getScenario("crossroads");
+    unitOf(s, 0, "scout").hex = -1;
+    s.phase = "play";
+    s.active = 0;
+    s.players[0].hand = [{ id: 7001, type: "captain" }];
+    const off = cardOptions(s, 0, { id: 1, type: "scout" });
+    expect(off.find((o) => o.act !== "hold")!.enabled).toBe(false);
+    const next = applyAction(s, { t: "play", side: 0, cardId: 7001, act: "reinforce", picks: ["scout"] });
+    expect(unitOf(next, 0, "scout").hex).toBe(sc.spawn);
+    expect(unitOf(next, 0, "scout").hex).toBe(spawnHex(next, 0));
+    expect(spawnHex(next, 1)).toBe(mirrorHex(sc, sc.spawn));
   });
 
   it("rejects actions out of turn and does not mutate the input", () => {
@@ -138,11 +166,7 @@ describe("yasatwar engine", () => {
         expect(end.phase).toBe("over");
         wins[end.winner!]++;
         rounds += end.round;
-        for (const side of [0, 1] as Side[]) {
-          for (const u of end.units.filter((x) => x.side === side)) {
-            expect(u.hex >= 0).toBe(strength(end, side, u.id) > 0);
-          }
-        }
+        for (const u of end.units) expect(strength(end, u.side, u.id)).toBeGreaterThanOrEqual(0);
       }
     }
     console.log("wins", wins, "avg rounds", rounds / (15 * SCENARIOS.length));
