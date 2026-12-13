@@ -1,0 +1,299 @@
+import * as React from "react";
+import { CARDS, SIDES, Scenario, Side, TERRAIN, colOf, rowOf } from "./engine/data";
+import { GameState, strength } from "./engine/engine";
+import { GlyphShape } from "./Glyph";
+
+const S = 40;
+const HEX_W = Math.sqrt(3) * S;
+const PAD = 6;
+
+export const hexCenter = (sc: Scenario, hex: number) => {
+  const r = rowOf(sc, hex);
+  return { x: PAD + HEX_W * (colOf(sc, hex) + 0.5 + 0.5 * (r & 1)), y: PAD + S + 1.5 * S * r };
+};
+
+const hexPoints = (cx: number, cy: number, size: number) =>
+  Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI / 180) * (30 + 60 * i);
+    return `${(cx + size * Math.cos(a)).toFixed(1)},${(cy + size * Math.sin(a)).toFixed(1)}`;
+  }).join(" ");
+
+function TerrainArt({ terrain, x, y }: { terrain: string; x: number; y: number }) {
+  switch (terrain) {
+    case "woods":
+      return (
+        <g className="yw-art" fill="#4f6b3a">
+          {[[-17, -6], [15, -10], [-2, -22]].map(([dx, dy], i) => (
+            <path key={i} d={`M${x + dx} ${y + dy - 8}l7 13h-14z`} />
+          ))}
+        </g>
+      );
+    case "ridge":
+      return (
+        <g className="yw-art" fill="none" stroke="#7a5a2c" strokeWidth="2">
+          <path d={`M${x - 24} ${y - 4}q24 -22 48 0`} />
+          <path d={`M${x - 15} ${y + 6}q15 -14 30 0`} />
+        </g>
+      );
+    case "ruins":
+      return (
+        <g className="yw-art" fill="none" stroke="#55524a" strokeWidth="2">
+          <path d={`M${x - 22} ${y - 2}v-12h12 M${x + 8} ${y - 18}h13v11 M${x - 6} ${y - 22}h8`} />
+        </g>
+      );
+    case "water":
+      return (
+        <g className="yw-art" fill="none" stroke="#3f7396" strokeWidth="2" strokeLinecap="round">
+          {[-12, 0, 12].map((dy) => (
+            <path key={dy} d={`M${x - 20} ${y + dy}q5 -5 10 0t10 0t10 0t10 0`} />
+          ))}
+        </g>
+      );
+    default:
+      return null;
+  }
+}
+
+export interface MapProps {
+  state: GameState;
+  scenario: Scenario;
+  /** Hexes the player may tap for the pending action. */
+  targets: number[];
+  targetKind: "move" | "attack" | null;
+  chosenHex: number | null;
+  /** Hex of the unit whose card is selected. */
+  focusHex: number | null;
+  inspectHex: number | null;
+  onHexTap: (hex: number) => void;
+}
+
+interface View {
+  x: number;
+  y: number;
+  k: number;
+}
+
+export function MapView(props: MapProps) {
+  const { state, scenario: sc, targets, targetKind, chosenHex, focusHex, inspectHex, onHexTap } = props;
+  const W = HEX_W * (sc.cols + 0.5) + PAD * 2;
+  const H = 1.5 * S * (sc.rows - 1) + 2 * S + PAD * 2;
+  const svgRef = React.useRef<SVGSVGElement>(null);
+  const [view, setView] = React.useState<View>({ x: 0, y: 0, k: 1 });
+  const pointers = React.useRef(new Map<number, { x: number; y: number }>());
+  const dragged = React.useRef(false);
+  const moved = React.useRef(0);
+
+  const clamp = React.useCallback(
+    (v: View): View => {
+      const k = Math.min(4, Math.max(1, v.k));
+      return { k, x: Math.min(0, Math.max(W - k * W, v.x)), y: Math.min(0, Math.max(H - k * H, v.y)) };
+    },
+    [W, H],
+  );
+
+  /** Screen pixels -> viewBox units. */
+  const toLocal = (clientX: number, clientY: number) => {
+    const svg = svgRef.current!;
+    const m = svg.getScreenCTM()!;
+    return { x: (clientX - m.e) / m.a, y: (clientY - m.f) / m.d, scale: 1 / m.a };
+  };
+
+  const zoomAt = React.useCallback(
+    (px: number, py: number, factor: number) =>
+      setView((v) => {
+        const k = Math.min(4, Math.max(1, v.k * factor));
+        return clamp({ k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k });
+      }),
+    [clamp],
+  );
+
+  React.useEffect(() => {
+    const svg = svgRef.current!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = toLocal(e.clientX, e.clientY);
+      zoomAt(p.x, p.y, e.deltaY < 0 ? 1.2 : 1 / 1.2);
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [zoomAt]);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (pointers.current.size === 0) {
+      dragged.current = false;
+      moved.current = 0;
+    }
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const prev = pointers.current.get(e.pointerId);
+    if (!prev) return;
+    const all = pointers.current;
+    if (all.size === 1) {
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      moved.current += Math.abs(dx) + Math.abs(dy);
+      if (moved.current > 8) dragged.current = true;
+      if (dragged.current) {
+        const { scale } = toLocal(0, 0);
+        setView((v) => clamp({ ...v, x: v.x + dx * scale, y: v.y + dy * scale }));
+      }
+    } else if (all.size === 2) {
+      dragged.current = true;
+      const [a, b] = [...all.entries()].map(([id, p]) => ({ id, ...p }));
+      const o = a.id === e.pointerId ? b : a;
+      const before = Math.hypot(prev.x - o.x, prev.y - o.y);
+      const after = Math.hypot(e.clientX - o.x, e.clientY - o.y);
+      if (before > 0) {
+        const mid = toLocal((e.clientX + o.x) / 2, (e.clientY + o.y) / 2);
+        zoomAt(mid.x, mid.y, after / before);
+      }
+    }
+    all.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const onPointerEnd = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+  };
+
+  const tap = (hex: number) => {
+    if (!dragged.current) onHexTap(hex);
+  };
+
+  const targetSet = new Set(targets);
+  const ev = state.event;
+  const trail =
+    ev && (ev.kind === "move" || ev.kind === "attack")
+      ? { a: hexCenter(sc, ev.from), b: hexCenter(sc, ev.to), attack: ev.kind === "attack", side: ev.side }
+      : null;
+
+  return (
+    <div className="yw-map">
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="xMidYMid meet"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onPointerLeave={onPointerEnd}
+        role="img"
+        aria-label="Battlefield map"
+      >
+        <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+          {sc.terrain.map((terrain, hex) => {
+            const { x, y } = hexCenter(sc, hex);
+            const cover = TERRAIN[terrain].cover;
+            const value = sc.objectives[hex];
+            const owner = state.flags[hex] as Side | undefined;
+            const isTarget = targetSet.has(hex);
+            return (
+              <g key={hex} onClick={() => tap(hex)} className={isTarget ? "yw-hex yw-hex-target" : "yw-hex"}>
+                <polygon points={hexPoints(x, y, S - 1.5)} className={`yw-t-${terrain}`} />
+                <TerrainArt terrain={terrain} x={x} y={y} />
+                {value !== undefined && (
+                  <polygon
+                    points={hexPoints(x, y, S - 5)}
+                    fill="none"
+                    stroke={owner === undefined ? "#3a3526" : SIDES[owner].color}
+                    strokeWidth={owner === undefined ? 2.5 : 5}
+                    strokeDasharray={owner === undefined ? "6 4" : undefined}
+                  />
+                )}
+                {cover > 0 && (
+                  <g pointerEvents="none">
+                    <rect x={x - 11} y={y + 23.5} width="22" height="12" rx="3" fill="#2b2a1e" />
+                    <text x={x} y={y + 33} className="yw-cover" textAnchor="middle">
+                      +{cover}
+                    </text>
+                  </g>
+                )}
+                {value !== undefined && (
+                  <g>
+                    <rect x={x - 15} y={y - 35} width="30" height="15" rx="7.5" fill={owner === undefined ? "#2b2a22" : SIDES[owner].color} stroke="#111" />
+                    <text x={x} y={y - 23.5} textAnchor="middle" className="yw-obj">
+                      ★{value}
+                    </text>
+                  </g>
+                )}
+                {isTarget && (
+                  <polygon
+                    points={hexPoints(x, y, S - 4)}
+                    className={targetKind === "attack" ? "yw-hl yw-hl-attack" : "yw-hl yw-hl-move"}
+                  />
+                )}
+                {hex === focusHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-focus" />}
+                {hex === inspectHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-inspect" />}
+                {hex === chosenHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-chosen" />}
+              </g>
+            );
+          })}
+
+          {trail && (
+            <g key={ev!.n} className="yw-trail" pointerEvents="none">
+              <line
+                x1={trail.a.x}
+                y1={trail.a.y}
+                x2={trail.b.x}
+                y2={trail.b.y}
+                stroke={trail.attack ? "#c21f1f" : SIDES[trail.side].dark}
+                strokeWidth="4"
+                strokeDasharray={trail.attack ? "3 7" : undefined}
+                strokeLinecap="round"
+              />
+              <circle cx={trail.b.x} cy={trail.b.y} r="6" fill={trail.attack ? "#c21f1f" : SIDES[trail.side].dark} />
+            </g>
+          )}
+
+          {state.units
+            .filter((u) => u.hex >= 0)
+            .map((u) => {
+              const { x, y } = hexCenter(sc, u.hex);
+              const n = strength(state, u.side, u.id);
+              const side = SIDES[u.side];
+              const pillW = n * 7 + 5;
+              return (
+                <g
+                  key={`${u.side}-${u.id}`}
+                  className="yw-token"
+                  style={{ transform: `translate(${x}px, ${y}px)` }}
+                  pointerEvents="none"
+                >
+                  {u.pinned && <circle r="24" fill="none" stroke="#111" strokeWidth="5" strokeDasharray="5 5" />}
+                  {u.pinned && <circle r="24" fill="none" stroke="#ffd84a" strokeWidth="3" strokeDasharray="5 5" />}
+                  {u.side === 0 ? (
+                    <circle r="19" fill={side.color} stroke="#10130f" strokeWidth="2.5" />
+                  ) : (
+                    <rect x="-18" y="-18" width="36" height="36" rx="6" fill={side.color} stroke="#10130f" strokeWidth="2.5" />
+                  )}
+                  <g transform="translate(-13 -15) scale(1.08)" color="#fff">
+                    <GlyphShape type={u.id} />
+                  </g>
+                  <rect x={-pillW / 2} y="13" width={pillW} height="10" rx="5" fill="#10130f" />
+                  {Array.from({ length: n }, (_, i) => (
+                    <circle key={i} cx={-((n - 1) * 7) / 2 + i * 7} cy="18" r="2.4" fill="#fff" />
+                  ))}
+                  {u.pinned && (
+                    <g>
+                      <rect x="6" y="-27" width="26" height="12" rx="3" fill="#ffd84a" stroke="#111" />
+                      <text x="19" y="-17.5" textAnchor="middle" className="yw-pin">
+                        PIN
+                      </text>
+                    </g>
+                  )}
+                  <title>{`${side.name} ${CARDS[u.id].name}`}</title>
+                </g>
+              );
+            })}
+        </g>
+      </svg>
+      <div className="yw-zoom">
+        <button onClick={() => zoomAt(W / 2, H / 2, 1.4)} aria-label="Zoom in">+</button>
+        <button onClick={() => zoomAt(W / 2, H / 2, 1 / 1.4)} aria-label="Zoom out">−</button>
+        <button onClick={() => setView({ x: 0, y: 0, k: 1 })} aria-label="Show whole map" disabled={view.k === 1}>
+          ⤢
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,748 @@
+import * as React from "react";
+import "./yasatwar.css";
+import {
+  CARDS,
+  CARD_TYPES,
+  CardType,
+  SCENARIOS,
+  SIDES,
+  Side,
+  TERRAIN,
+  UNIT_IDS,
+  UnitId,
+  distance,
+  getScenario,
+  other,
+} from "./engine/data";
+import {
+  Action,
+  Card,
+  GameState,
+  Option,
+  applyAction,
+  attackOdds,
+  cardOptions,
+  newGame,
+  reinforceable,
+  strength,
+  unitAt,
+  unitOf,
+} from "./engine/engine";
+import { aiAction } from "./engine/ai";
+import { Glyph, YasatWarLogo } from "./Glyph";
+import { MapView } from "./MapView";
+
+type Mode = "ai" | "hotseat";
+
+interface Saved {
+  mode: Mode;
+  game: GameState;
+}
+
+const STORAGE_KEY = "yasatwar:v1";
+
+function loadSaved(): Saved | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Saved;
+    if (!saved.game?.players?.[0]?.played || !getScenario(saved.game.scenarioId)) return null;
+    return saved;
+  } catch {
+    return null;
+  }
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+// ------------------------------------------------------------ small parts
+
+function Modal({ title, onClose, children, wide }: { title: string; onClose?: () => void; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className="yw-backdrop" onClick={onClose}>
+      <div className={wide ? "yw-modal yw-modal-wide" : "yw-modal"} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>{title}</h2>
+          {onClose && (
+            <button className="yw-icon" onClick={onClose} aria-label="Close">
+              ✕
+            </button>
+          )}
+        </header>
+        <div className="yw-modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function CardFace({ card, side, selected, tag, dim, onClick }: { card: Card; side: Side; selected?: boolean; tag?: string; dim?: boolean; onClick?: () => void }) {
+  const def = CARDS[card.type];
+  return (
+    <button
+      className={`yw-card yw-role-${def.role}${selected ? " yw-card-sel" : ""}${dim ? " yw-card-dim" : ""}`}
+      style={{ "--side": SIDES[side].color } as React.CSSProperties}
+      onClick={onClick}
+      aria-pressed={selected}
+      aria-label={`${def.name}, initiative ${def.initiative}`}
+    >
+      <span className="yw-init">{def.initiative}</span>
+      <span className="yw-card-glyph">
+        <Glyph type={card.type} size={30} />
+      </span>
+      <span className="yw-card-name">{def.name}</span>
+      <span className="yw-card-acts">{def.actions.map((a) => a.name).join(" · ") || "No action"}</span>
+      {tag && <span className="yw-card-tag">{tag}</span>}
+    </button>
+  );
+}
+
+function CardInfo({ type }: { type: CardType }) {
+  const def = CARDS[type];
+  return (
+    <div className="yw-info">
+      <p className="yw-muted">
+        Initiative {def.initiative} · {def.blurb}
+      </p>
+      <ul>
+        {def.actions.map((a) => (
+          <li key={a.id}>
+            <b>{a.name}</b> — {a.text}
+          </li>
+        ))}
+        {!def.actions.length && <li>No actions. Bid it for initiative or discard it.</li>}
+      </ul>
+    </div>
+  );
+}
+
+function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInfo: (t: CardType) => void }) {
+  const sc = getScenario(game.scenarioId);
+  const perRound: [number, number] = [0, 0];
+  for (const [hex, side] of Object.entries(game.flags)) perRound[side] += sc.objectives[Number(hex)];
+  return (
+    <div className="yw-forces">
+      {[viewer, other(viewer)].map((side) => {
+        const p = game.players[side];
+        const mine = side === viewer;
+        return (
+          <section key={side}>
+            <h3 style={{ color: SIDES[side].light }}>
+              {SIDES[side].name} {mine ? "(you)" : "(enemy)"}
+            </h3>
+            <p className="yw-muted">
+              {p.vp} VP · +{perRound[side]} per round
+              {mine ? ` · deck ${p.deck.length} · discard ${p.discard.length + p.played.length}` : ` · ${p.hand.length} in hand`}
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Card</th>
+                  <th title="Cards in deck, hand and discard">In play</th>
+                  <th title="Reinforcements still available">Reserve</th>
+                  <th>Lost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CARD_TYPES.map((type) => {
+                  const inPlay = strength(game, side, type);
+                  if (type === "static" && inPlay === 0) return null;
+                  const dead = CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0;
+                  return (
+                    <tr key={type} className={dead ? "yw-dead" : undefined} onClick={() => onInfo(type)}>
+                      <td>
+                        <span className="yw-chip" style={{ background: SIDES[side].color }}>
+                          <Glyph type={type} size={18} />
+                        </span>
+                        {CARDS[type].name}
+                      </td>
+                      <td>{dead ? "out" : inPlay}</td>
+                      <td className={p.reserve[type] > 0 && !dead ? "yw-reserve" : undefined}>
+                        {type === "static" ? "–" : p.reserve[type]}
+                      </td>
+                      <td>{type === "static" ? "–" : p.lost[type]}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
+      <section>
+        <h3>Battle log</h3>
+        <ol className="yw-log">
+          {game.log
+            .slice(-40)
+            .reverse()
+            .map((entry, i) => (
+              <li key={game.log.length - i} style={entry.side === null ? undefined : { borderColor: SIDES[entry.side].color }}>
+                <span className="yw-muted">R{entry.round}</span> {entry.text}
+              </li>
+            ))}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+function ReinforceDialog({ game, side, max, onConfirm, onClose }: { game: GameState; side: Side; max: number; onConfirm: (picks: CardType[]) => void; onClose: () => void }) {
+  const [picks, setPicks] = React.useState<CardType[]>([]);
+  const p = game.players[side];
+  const types = reinforceable(game, side);
+  const count = (t: CardType) => picks.filter((x) => x === t).length;
+  return (
+    <Modal title={`Reinforce — pick up to ${max}`} onClose={onClose} wide>
+      <p className="yw-muted">Picked cards go to your discard pile and join your deck at the next reshuffle. More cards of a unit means it acts more often and survives more hits.</p>
+      <div className="yw-pick-list">
+        {types.map((type) => {
+          const def = CARDS[type];
+          const n = count(type);
+          return (
+            <div key={type} className={n ? "yw-pick yw-pick-on" : "yw-pick"}>
+              <span className="yw-chip yw-chip-lg" style={{ background: SIDES[side].color }}>
+                <Glyph type={type} size={26} />
+              </span>
+              <div className="yw-pick-text">
+                <b>
+                  {def.name} <span className="yw-muted">· initiative {def.initiative}</span>
+                </b>
+                <span>{def.actions.map((a) => a.name).join(" · ")}</span>
+                <span className="yw-muted">
+                  In play {strength(game, side, type)} · reserve {p.reserve[type] - n}
+                </span>
+              </div>
+              <div className="yw-stepper">
+                <button onClick={() => setPicks((ps) => { const i = ps.indexOf(type); return ps.filter((_, j) => j !== i); })} disabled={!n} aria-label={`Remove ${def.name}`}>
+                  −
+                </button>
+                <b>{n}</b>
+                <button onClick={() => setPicks((ps) => [...ps, type])} disabled={picks.length >= max || n >= p.reserve[type]} aria-label={`Add ${def.name}`}>
+                  +
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="yw-row">
+        <button className="yw-btn" onClick={onClose}>
+          Back
+        </button>
+        <button className="yw-btn yw-primary" disabled={!picks.length} onClick={() => onConfirm(picks)}>
+          Reinforce with {picks.length} card{picks.length === 1 ? "" : "s"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function Rules() {
+  return (
+    <div className="yw-rules">
+      <p>Two squads fight over objectives. Your deck of cards is both your orders and your squad's health.</p>
+      <h3>Each round</h3>
+      <ol>
+        <li><b>Bid.</b> Both players draw 4 cards and secretly bid one. The higher initiative number goes first; on a tie the previous leader keeps it. Bid cards are discarded.</li>
+        <li><b>Orders.</b> The leader plays all remaining cards one at a time, choosing one action per card (or discarding it). Then the other player does the same.</li>
+        <li><b>Score.</b> Each objective (★) you hold scores its value. First to the target wins.</li>
+      </ol>
+      <h3>Cards and units</h3>
+      <p>A unit card orders the matching token on the map. Command cards (Captain, Adjutant) draw cards, bring in reinforcements from your reserve, or remove Static. Only Rifles squads can capture objectives; a flag stays until an enemy squad captures the hex.</p>
+      <h3>Attacks</h3>
+      <p>Roll the listed dice. Any die that meets the target number hits. The target number is 4, plus the defender's cover, plus 1 for every 2 hexes beyond the first two. The Marksman always needs 4+. A hit removes one of that unit's cards for good (discard pile first, then deck, then hand). A unit with no cards left is eliminated. The dots under a token show how many cards it has.</p>
+      <h3>Pinned and Static</h3>
+      <p>A pinned unit must spend its next card to recover. Static cards do nothing: they are added by enemy Pathfinders and clog your hand until a command card clears them.</p>
+      <h3>Terrain</h3>
+      <ul>
+        {Object.values(TERRAIN).map((t) => (
+          <li key={t.name}><b>{t.name}</b> — {t.note}</li>
+        ))}
+      </ul>
+      <p className="yw-muted">Units block movement for enemies, never line of fire. One unit per hex.</p>
+    </div>
+  );
+}
+
+function Setup({ onStart, onExit, canResume, onResume }: { onStart: (scenario: string, mode: Mode) => void; onExit: () => void; canResume: boolean; onResume: () => void }) {
+  const [scenario, setScenario] = React.useState(SCENARIOS[0].id);
+  const [mode, setMode] = React.useState<Mode>("ai");
+  return (
+    <div className="yw-setup">
+      <div className="yw-setup-card">
+        <h1>
+          <YasatWarLogo size={44} /> YasatWar
+        </h1>
+        <p className="yw-muted">A deck-building skirmish for two. Bid for initiative, give your orders, hold the objectives.</p>
+        {canResume && (
+          <button className="yw-btn yw-primary yw-block" onClick={onResume}>
+            Continue saved battle
+          </button>
+        )}
+        <h3>Battlefield</h3>
+        <div className="yw-choices">
+          {SCENARIOS.map((s) => (
+            <button key={s.id} className={s.id === scenario ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setScenario(s.id)} aria-pressed={s.id === scenario}>
+              <b>{s.name}</b>
+              <span>{s.blurb}</span>
+              <span className="yw-muted">First to {s.target} VP</span>
+            </button>
+          ))}
+        </div>
+        <h3>Opponent</h3>
+        <div className="yw-choices">
+          <button className={mode === "ai" ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setMode("ai")} aria-pressed={mode === "ai"}>
+            <b>Computer</b>
+            <span>You command Tide against the Ember AI.</span>
+          </button>
+          <button className={mode === "hotseat" ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setMode("hotseat")} aria-pressed={mode === "hotseat"}>
+            <b>Pass and play</b>
+            <span>Two players share this device.</span>
+          </button>
+          <button className="yw-choice" disabled>
+            <b>Online — coming soon</b>
+            <span>Turn-based with 1 to 3 days per turn and notifications.</span>
+          </button>
+        </div>
+        <button className="yw-btn yw-primary yw-block" onClick={() => onStart(scenario, mode)}>
+          {canResume ? "Start new battle" : "Start battle"}
+        </button>
+        <button className="yw-btn yw-block" onClick={onExit}>
+          ← Back to yasat.nl
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ main screen
+
+export function YasatWarGame({ onExit }: { onExit: () => void }) {
+  const [saved, setSaved] = React.useState<Saved | null>(loadSaved);
+  const [inSetup, setInSetup] = React.useState(true);
+  const [sel, setSel] = React.useState<number | null>(null);
+  const [pending, setPending] = React.useState<Option | null>(null);
+  const [chosenHex, setChosenHex] = React.useState<number | null>(null);
+  const [reinforce, setReinforce] = React.useState<Option | null>(null);
+  const [inspect, setInspect] = React.useState<number | null>(null);
+  const [drawer, setDrawer] = React.useState(false);
+  const [menu, setMenu] = React.useState(false);
+  const [dialog, setDialog] = React.useState<null | "rules" | "new">(null);
+  const [info, setInfo] = React.useState<CardType | null>(null);
+  const [handover, setHandover] = React.useState<Side>(0);
+  const [overSeen, setOverSeen] = React.useState(false);
+
+  React.useEffect(() => {
+    try {
+      if (saved) localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    } catch {
+      /* storage full or unavailable: play on without saving */
+    }
+  }, [saved]);
+
+  const clearChoice = () => {
+    setPending(null);
+    setChosenHex(null);
+    setReinforce(null);
+  };
+
+  const dispatch = (action: Action) => {
+    setSaved((prev) => {
+      if (!prev) return prev;
+      try {
+        return { ...prev, game: applyAction(prev.game, action) };
+      } catch {
+        return prev;
+      }
+    });
+    setSel(null);
+    clearChoice();
+    setInspect(null);
+  };
+
+  const game = saved?.game ?? null;
+  const mode = saved?.mode ?? "ai";
+
+  // Computer opponent: bids at once (hidden), then plays one order at a time
+  // with a pause so the player can follow what happens.
+  React.useEffect(() => {
+    if (!game || mode !== "ai" || inSetup || game.phase === "over") return;
+    const step = () =>
+      setSaved((prev) => {
+        if (!prev) return prev;
+        const action = aiAction(prev.game, 1);
+        return action ? { ...prev, game: applyAction(prev.game, action) } : prev;
+      });
+    if (game.phase === "bid" && !game.bidReady[1]) {
+      step();
+      return;
+    }
+    if (game.phase === "play" && game.active === 1) {
+      const timer = window.setTimeout(step, 1500);
+      return () => window.clearTimeout(timer);
+    }
+  }, [game, mode, inSetup]);
+
+  if (!game || inSetup) {
+    return (
+      <div className="yw-root">
+        <Setup
+          canResume={!!game && game.phase !== "over"}
+          onResume={() => setInSetup(false)}
+          onExit={onExit}
+          onStart={(scenario, m) => {
+            setSaved({ mode: m, game: newGame(scenario, (Math.random() * 2 ** 31) | 0) });
+            setHandover(0);
+            setOverSeen(false);
+            setSel(null);
+            clearChoice();
+            setInSetup(false);
+          }}
+        />
+      </div>
+    );
+  }
+
+  const sc = getScenario(game.scenarioId);
+  const viewer: Side =
+    mode === "ai" ? 0 : game.phase === "bid" ? (game.bidReady[0] ? 1 : 0) : game.phase === "play" ? game.active : handover;
+  const needHandover = mode === "hotseat" && game.phase !== "over" && handover !== viewer;
+  const me = game.players[viewer];
+  const foe = other(viewer);
+  const myTurn = game.phase === "bid" ? !game.bidReady[viewer] : game.phase === "play" && game.active === viewer;
+  const hand = me.hand;
+  const selCard = hand.find((c) => c.id === sel) ?? null;
+  const selDef = selCard ? CARDS[selCard.type] : null;
+  const selUnit = selCard && selDef!.role === "unit" ? unitOf(game, viewer, selCard.type as UnitId) : null;
+  const options = selCard ? cardOptions(game, viewer, selCard) : [];
+  const isAttack = pending?.act === "shoot" || pending?.act === "suppress";
+
+  const pickOption = (o: Option) => {
+    if (!selCard || !o.enabled) return;
+    if (o.needs === "hex") {
+      setPending(o);
+      setChosenHex(null);
+      setInspect(null);
+    } else if (o.needs === "picks") setReinforce(o);
+    else dispatch({ t: "play", side: viewer, cardId: selCard.id, act: o.act });
+  };
+
+  const onHexTap = (hex: number) => {
+    if (pending?.targets?.includes(hex)) {
+      setChosenHex(hex);
+      return;
+    }
+    if (pending) return;
+    setInspect(hex === inspect ? null : hex);
+  };
+
+  const confirmHex = () => {
+    if (selCard && pending && chosenHex !== null) dispatch({ t: "play", side: viewer, cardId: selCard.id, act: pending.act, hex: chosenHex });
+  };
+
+  // ---- prompt: one clear instruction per moment
+  let prompt: string;
+  if (game.phase === "over") prompt = `${SIDES[game.winner!].name} wins the battle.`;
+  else if (game.phase === "bid") prompt = myTurn ? "Pick one card to bid for initiative" : "Waiting for the enemy bid…";
+  else if (!myTurn) prompt = `${SIDES[game.active].name} is giving orders…`;
+  else if (pending && chosenHex === null) prompt = `${pending.spec.name}: tap a highlighted hex`;
+  else if (pending) prompt = `${pending.spec.name}: confirm or pick another hex`;
+  else if (selCard) prompt = `Choose an action for ${selDef!.name}`;
+  else prompt = `Your orders: play a card (${hand.length} left)`;
+  const step = game.phase === "bid" ? 0 : game.phase === "play" ? 1 : 2;
+
+  // ---- event banner
+  const ev = game.event;
+  let banner: React.ReactNode = null;
+  if (ev?.kind === "attack") {
+    const label = { miss: "Miss", hit: "Hit — card removed", eliminated: "Hit — unit eliminated", pinned: "Pinned" }[ev.result];
+    banner = (
+      <>
+        <b style={{ color: SIDES[ev.side].light }}>{SIDES[ev.side].name} {CARDS[ev.unit].name}</b> {ev.suppress ? "suppresses" : "fires at"} {CARDS[ev.target].name}
+        <span className="yw-dice">
+          {ev.rolls.map((r, i) => (
+            <i key={i} className={r >= ev.need ? "yw-die yw-die-hit" : "yw-die"}>{r}</i>
+          ))}
+          <span className="yw-muted">need {ev.need}+</span>
+        </span>
+        <b className={ev.result === "miss" ? "yw-miss" : "yw-hit"}>{label}</b>
+      </>
+    );
+  } else if (ev?.kind === "bid") {
+    banner = (
+      <>
+        <span>
+          Initiative
+          {([0, 1] as Side[]).map((s) => (
+            <b key={s} style={{ color: SIDES[s].light }}> {SIDES[s].name} {ev.types[s] ? CARDS[ev.types[s]!].initiative : 0}</b>
+          ))}
+        </span>
+        <b>{ev.winner === viewer ? "You go first" : `${SIDES[ev.winner].name} goes first`}</b>
+      </>
+    );
+  } else if (ev?.kind === "score") {
+    banner = (
+      <>
+        Round scored: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} +{ev.gains[0]}</b> · <b style={{ color: SIDES[1].light }}>{SIDES[1].name} +{ev.gains[1]}</b>
+      </>
+    );
+  } else if (ev?.kind === "other" || ev?.kind === "move" || ev?.kind === "capture") {
+    const text = ev.kind === "other" ? ev.text : ev.kind === "move" ? `${SIDES[ev.side].name} ${CARDS[ev.unit].name} moves.` : `${SIDES[ev.side].name} ${CARDS[ev.unit].name} captures ★${sc.objectives[ev.to]}.`;
+    if (ev.side !== viewer || ev.kind !== "move") banner = text;
+  }
+
+  // ---- inspect box
+  let inspectBox: React.ReactNode = null;
+  if (inspect !== null) {
+    const terrain = TERRAIN[sc.terrain[inspect]];
+    const unit = unitAt(game, inspect);
+    const value = sc.objectives[inspect];
+    const owner = game.flags[inspect];
+    inspectBox = (
+      <div className="yw-inspect">
+        <button className="yw-icon" onClick={() => setInspect(null)} aria-label="Close">✕</button>
+        <b>{terrain.name}</b> <span className="yw-muted">{terrain.note}</span>
+        {value !== undefined && (
+          <div>★ Objective worth {value} per round · {owner === undefined ? "unclaimed" : `held by ${SIDES[owner].name}`}</div>
+        )}
+        {unit && (
+          <div>
+            <b style={{ color: SIDES[unit.side].light }}>{SIDES[unit.side].name} {CARDS[unit.id].name}</b> · {strength(game, unit.side, unit.id)} card(s) left{unit.pinned ? " · pinned" : ""}
+            <div className="yw-muted">{CARDS[unit.id].actions.map((a) => a.name).join(" · ")}</div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ---- action panel for the selected card
+  let panel: React.ReactNode = null;
+  if (selCard && selDef) {
+    let body: React.ReactNode;
+    if (pending) {
+      let detail: React.ReactNode = "Tap a highlighted hex on the map.";
+      if (chosenHex !== null && isAttack && selUnit) {
+        const o = attackOdds(game, selUnit, chosenHex, pending.act as "shoot" | "suppress");
+        const target = unitAt(game, chosenHex)!;
+        detail = (
+          <>
+            Target <b>{CARDS[target.id].name}</b>: {o.dice} dice, need <b>{o.need}+</b> · <b>{pct(o.chance)}</b> to {pending.act === "suppress" ? "pin" : "hit"}
+            <span className="yw-muted"> (cover +{o.cover}, range +{o.rangePenalty})</span>
+          </>
+        );
+      } else if (chosenHex !== null && selUnit) {
+        const t = TERRAIN[sc.terrain[chosenHex]];
+        detail = (
+          <>
+            Move {distance(sc, selUnit.hex, chosenHex)} hex to <b>{t.name}</b> <span className="yw-muted">({t.note})</span>
+          </>
+        );
+      }
+      body = (
+        <div className="yw-confirm">
+          <p>
+            <b>{pending.spec.name}.</b> {detail}
+          </p>
+          <div className="yw-row">
+            <button className="yw-btn" onClick={clearChoice}>Back</button>
+            <button className="yw-btn yw-primary" disabled={chosenHex === null} onClick={confirmHex}>
+              Confirm {pending.spec.name.toLowerCase()}
+            </button>
+          </div>
+        </div>
+      );
+    } else if (game.phase === "bid") {
+      body = (
+        <>
+          {myTurn && (
+            <button className="yw-btn yw-primary yw-block" onClick={() => dispatch({ t: "bid", side: viewer, cardId: selCard.id })}>
+              Bid this card — initiative {selDef.initiative}
+            </button>
+          )}
+          <p className="yw-muted">A bid card is discarded without using its actions. The cards you keep are your orders this round.</p>
+          <CardInfo type={selCard.type} />
+        </>
+      );
+    } else if (!myTurn) {
+      body = (
+        <>
+          <p className="yw-muted">You can play this card when it is your turn.</p>
+          <CardInfo type={selCard.type} />
+        </>
+      );
+    } else {
+      body = (
+        <div className="yw-opts">
+          {options.map((o) => (
+            <button key={o.act} className={o.act === "hold" ? "yw-opt yw-opt-hold" : "yw-opt"} disabled={!o.enabled} onClick={() => pickOption(o)}>
+              <b>{o.spec.name}</b>
+              <span>{o.spec.text}</span>
+              {!o.enabled && <em>{o.reason}</em>}
+            </button>
+          ))}
+        </div>
+      );
+    }
+    panel = (
+      <div className={pending ? "yw-panel yw-panel-slim" : "yw-panel"}>
+        <header>
+          <span className="yw-chip yw-chip-lg" style={{ background: SIDES[viewer].color }}>
+            <Glyph type={selCard.type} size={24} />
+          </span>
+          <div>
+            <b>{selDef.name}</b>
+            <span className="yw-muted"> · initiative {selDef.initiative}{selUnit ? ` · ${strength(game, viewer, selCard.type)} cards` : ""}{selUnit?.pinned ? " · pinned" : ""}</span>
+          </div>
+          <button className="yw-icon" onClick={() => { setSel(null); clearChoice(); }} aria-label="Deselect card">✕</button>
+        </header>
+        {body}
+      </div>
+    );
+  }
+
+  const bidCard = game.phase === "bid" ? game.bids[viewer] : null;
+
+  return (
+    <div className="yw-root yw-game">
+      <header className="yw-top">
+        <button className="yw-icon yw-menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menu" aria-expanded={menu}>☰</button>
+        <div className="yw-score" aria-label="Victory points">
+          <b style={{ color: SIDES[0].light }}>● {SIDES[0].name} {game.players[0].vp}</b>
+          <span className="yw-muted">goal {sc.target} · round {game.round}</span>
+          <b style={{ color: SIDES[1].light }}>{game.players[1].vp} {SIDES[1].name} ■</b>
+        </div>
+        <button className="yw-btn yw-forces-btn" onClick={() => setDrawer(true)}>Forces</button>
+        {menu && (
+          <div className="yw-menu" onClick={() => setMenu(false)}>
+            <button onClick={onExit}>← Back to yasat.nl</button>
+            <button onClick={() => setDialog("rules")}>How to play</button>
+            <button onClick={() => setDrawer(true)}>Forces, reserve and log</button>
+            <button onClick={() => setDialog("new")}>New battle</button>
+          </div>
+        )}
+      </header>
+
+      <div className={`yw-prompt${myTurn ? " yw-prompt-me" : ""}`} style={{ "--side": SIDES[viewer].color } as React.CSSProperties}>
+        <ol className="yw-steps" aria-hidden="true">
+          {["Bid", "Orders", "Score"].map((label, i) => (
+            <li key={label} className={i === step ? "yw-step-on" : undefined}>{i + 1} {label}</li>
+          ))}
+        </ol>
+        <p aria-live="polite">{prompt}</p>
+      </div>
+
+      <main className="yw-main">
+        <MapView
+          state={game}
+          scenario={sc}
+          targets={pending?.targets ?? []}
+          targetKind={pending ? (isAttack ? "attack" : "move") : null}
+          chosenHex={chosenHex}
+          focusHex={selUnit && selUnit.hex >= 0 ? selUnit.hex : null}
+          inspectHex={inspect}
+          onHexTap={onHexTap}
+        />
+        {banner && (
+          <div key={ev!.n} className="yw-banner" role="status">
+            {banner}
+          </div>
+        )}
+        {inspectBox}
+      </main>
+
+      <footer className="yw-bottom">
+        {panel}
+        <div className="yw-hand" aria-label="Your hand">
+          <div className="yw-hand-label" style={{ color: SIDES[viewer].light }}>
+            <b>{SIDES[viewer].name}</b>
+            <span>deck {me.deck.length}</span>
+            <span>discard {me.discard.length + me.played.length}</span>
+          </div>
+          {bidCard && <CardFace card={bidCard} side={viewer} dim tag="Your bid" />}
+          {hand.map((card) => (
+            <CardFace
+              key={card.id}
+              card={card}
+              side={viewer}
+              selected={card.id === sel}
+              onClick={() => {
+                clearChoice();
+                setInspect(null);
+                setSel(card.id === sel ? null : card.id);
+              }}
+            />
+          ))}
+          {!hand.length && !bidCard && <p className="yw-muted yw-hand-empty">No cards in hand.</p>}
+        </div>
+      </footer>
+
+      <aside className={drawer ? "yw-side yw-side-open" : "yw-side"}>
+        <header>
+          <h2>Forces</h2>
+          <button className="yw-icon yw-side-close" onClick={() => setDrawer(false)} aria-label="Close">✕</button>
+        </header>
+        <Forces game={game} viewer={viewer} onInfo={setInfo} />
+      </aside>
+      {drawer && <div className="yw-scrim" onClick={() => setDrawer(false)} />}
+
+      {reinforce && selCard && (
+        <ReinforceDialog
+          game={game}
+          side={viewer}
+          max={reinforce.spec.n ?? 1}
+          onClose={() => setReinforce(null)}
+          onConfirm={(picks) => dispatch({ t: "play", side: viewer, cardId: selCard.id, act: "reinforce", picks })}
+        />
+      )}
+      {info && (
+        <Modal title={CARDS[info].name} onClose={() => setInfo(null)}>
+          <CardInfo type={info} />
+        </Modal>
+      )}
+      {dialog === "rules" && (
+        <Modal title="How to play" onClose={() => setDialog(null)} wide>
+          <Rules />
+        </Modal>
+      )}
+      {dialog === "new" && (
+        <Modal title="Start a new battle?" onClose={() => setDialog(null)}>
+          <p>The current battle will be lost.</p>
+          <div className="yw-row">
+            <button className="yw-btn" onClick={() => setDialog(null)}>Keep playing</button>
+            <button className="yw-btn yw-primary" onClick={() => { setDialog(null); setSaved(null); localStorage.removeItem(STORAGE_KEY); setInSetup(true); }}>
+              New battle
+            </button>
+          </div>
+        </Modal>
+      )}
+      {needHandover && (
+        <div className="yw-backdrop yw-handover">
+          <div className="yw-modal">
+            <div className="yw-modal-body">
+              <h2 style={{ color: SIDES[viewer].light }}>{SIDES[viewer].name}'s turn</h2>
+              <p>Pass the device to the {SIDES[viewer].name} player. {game.phase === "bid" ? "Time to bid for initiative." : "Time to give orders."}</p>
+              <button className="yw-btn yw-primary yw-block" onClick={() => { setHandover(viewer); setSel(null); clearChoice(); }}>
+                I am {SIDES[viewer].name} — show my hand
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {game.phase === "over" && !overSeen && (
+        <Modal title={mode === "ai" ? (game.winner === 0 ? "Victory" : "Defeat") : `${SIDES[game.winner!].name} wins`} onClose={() => setOverSeen(true)}>
+          <p>
+            Final score: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {game.players[0].vp}</b> – <b style={{ color: SIDES[1].light }}>{game.players[1].vp} {SIDES[1].name}</b> after {game.round} rounds.
+          </p>
+          <p className="yw-muted">{game.log[game.log.length - 1]?.text}</p>
+          <div className="yw-row">
+            <button className="yw-btn" onClick={onExit}>Back to yasat.nl</button>
+            <button className="yw-btn yw-primary" onClick={() => { setSaved(null); localStorage.removeItem(STORAGE_KEY); setInSetup(true); }}>
+              New battle
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export default YasatWarGame;
