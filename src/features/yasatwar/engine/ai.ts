@@ -6,9 +6,11 @@ import {
   Action,
   Card,
   GameState,
+  actingUnit,
   attackOdds,
   cardOptions,
   liveUnits,
+  onPath,
   reinforceable,
   scenarioOf,
   spawnHex,
@@ -53,8 +55,7 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
   const sc = scenarioOf(state);
   const foes = liveUnits(state, other(side));
   const out: Scored[] = [];
-  const base = { t: "play" as const, side, cardId: card.id };
-  const unit = CARDS[card.type].role === "unit" ? unitOf(state, side, card.type as UnitId) : null;
+  const cardBase = { t: "play" as const, side, cardId: card.id };
   const wanted = Object.keys(sc.objectives)
     .map(Number)
     .filter((h) => state.flags[h] !== side);
@@ -63,39 +64,41 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
 
   for (const option of cardOptions(state, side, card)) {
     if (!option.enabled) continue;
-    switch (option.act) {
+    const unit = actingUnit(state, side, card, option);
+    // Push repeats a Rifles action and Guide is a 1-hex move: score them as such.
+    const base = { ...cardBase, sub: option.sub, mover: option.mover };
+    const act = option.act === "push" ? option.sub! : option.act === "guide" ? "move" : option.act;
+    const at = out.length;
+    switch (act) {
       case "hold":
         out.push({ action: { ...base, act: "hold" }, score: 0 });
         break;
       case "recover":
-        out.push({ action: { ...base, act: "recover" }, score: 15 });
+        out.push({ action: { ...base, act: option.act }, score: 15 });
         break;
       case "rally":
         out.push({ action: { ...base, act: "rally" }, score: 100 });
-        break;
-      case "clear":
-        out.push({ action: { ...base, act: "clear" }, score: 8 });
         break;
       case "sabotage":
         out.push({ action: { ...base, act: "sabotage" }, score: 9 });
         break;
       case "reinforce":
-        out.push({
-          action: { ...base, act: "reinforce", picks: reinforcePicks(state, side, option.spec.n ?? 1) },
-          score: 13 + state.round * 0.5,
-        });
+      {
+        const picks = reinforcePicks(state, side, option.spec.n ?? 1);
+        out.push({ action: { ...base, act: "reinforce", picks }, score: (13 + state.round * 0.5) * (1 + 0.3 * (picks.length - 1)) });
+      }
         break;
       case "capture":
-        out.push({ action: { ...base, act: "capture" }, score: 50 + 10 * sc.objectives[unit!.hex] });
+        out.push({ action: { ...base, act: option.act }, score: 50 + 10 * sc.objectives[unit!.hex] });
         break;
       case "shoot":
       case "suppress":
         for (const id of option.units!) {
           const target = unitOf(state, other(side), id);
-          const odds = attackOdds(state, unit!, target, option.act);
+          const odds = attackOdds(state, unit!, target, act);
           const left = strength(state, target.side, target.id);
           const value =
-            option.act === "suppress"
+            act === "suppress"
               ? 12
               : 26 + (left === 1 ? 22 : 0) + (target.id === "troopA" || target.id === "troopB" ? 6 : 0);
           out.push({ action: { ...base, act: option.act, target: id }, score: odds.chance * value });
@@ -106,7 +109,10 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
           const cover = TERRAIN[sc.terrain[hex]!].cover - TERRAIN[sc.terrain[unit!.hex]!].cover;
           let score: number;
           if (unit!.id === "troopA" || unit!.id === "troopB") {
-            score = 8 * (nearest(unit!.hex, wanted) - nearest(hex, wanted)) + cover;
+            // Head for objectives the Pathfinder has already opened up.
+            const open = wanted.filter((h) => onPath(state, side, h));
+            const goals = open.length ? open : wanted;
+            score = 8 * (nearest(unit!.hex, goals) - nearest(hex, goals)) + cover;
             if (hex in sc.objectives && state.flags[hex] !== side) score += 6;
           } else {
             const ideal = unit!.id === "sniper" ? 5 : unit!.id === "gunner" ? 4 : 2;
@@ -114,14 +120,21 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
             score =
               4 * (Math.abs(nearest(unit!.hex, foeHexes) - ideal) - Math.abs(nearest(hex, foeHexes) - ideal)) +
               2 * cover;
+            if (unit!.id === "scout") {
+              // Scouting: open new hexes, above all towards objectives not yet on a path.
+              const unscouted = wanted.filter((h) => !onPath(state, side, h));
+              score += 10 * (nearest(unit!.hex, unscouted) - nearest(hex, unscouted)) + (onPath(state, side, hex) ? 0 : 4);
+            }
           }
           // Break ties the same way for both sides (maps mirror top to bottom):
           // prefer moving forward, then the same column choice.
           const forward = side === 0 ? -rowOf(sc, hex) : rowOf(sc, hex);
-          out.push({ action: { ...base, act: "move", hex }, score: score + 0.01 * forward + 0.001 * colOf(sc, hex) });
+          out.push({ action: { ...base, act: option.act, hex }, score: score + 0.01 * forward + 0.001 * colOf(sc, hex) });
         }
         break;
     }
+    // Guiding spends the Captain's card on a short move: slightly less attractive than a unit's own move.
+    if (option.act === "guide") for (let i = at; i < out.length; i++) out[i].score -= 1;
   }
   return out;
 }

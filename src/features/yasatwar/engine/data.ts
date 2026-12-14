@@ -13,10 +13,12 @@ export const SIDES = [
 export type UnitId = "scout" | "troopA" | "troopB" | "gunner" | "sniper";
 export const UNIT_IDS: UnitId[] = ["scout", "troopA", "troopB", "gunner", "sniper"];
 
-export type CardType = UnitId | "captain" | "adjutant" | "static";
+export type CardType = UnitId | "major" | "captain" | "adjutantA" | "adjutantB" | "static";
 export const CARD_TYPES: CardType[] = [
+  "major",
   "captain",
-  "adjutant",
+  "adjutantA",
+  "adjutantB",
   "scout",
   "troopA",
   "troopB",
@@ -33,7 +35,8 @@ export type ActionId =
   | "sabotage"
   | "rally"
   | "reinforce"
-  | "clear"
+  | "guide"
+  | "push"
   | "recover"
   | "hold";
 
@@ -72,42 +75,62 @@ const trooper = (type: "troopA" | "troopB", initiative: number): CardDef => ({
   ],
 });
 
+const adjutant = (type: "adjutantA" | "adjutantB"): CardDef => {
+  const squad = type === "adjutantA" ? "A" : "B";
+  return {
+    type,
+    name: `Adjutant ${squad}`,
+    short: `A${squad}`,
+    initiative: 7,
+    role: "command",
+    blurb: `Command card of squad ${squad}. No token on the map.`,
+    actions: [
+      { id: "reinforce", name: "Reinforce", n: 1, text: "Add 1 card from your reserve to your discard pile." },
+      {
+        id: "push",
+        name: `Push ${squad}`,
+        text: `Play a Rifles ${squad} card you already played this round again: Rifles ${squad} takes one of its actions once more.`,
+      },
+    ],
+  };
+};
+
 export const CARDS: Record<CardType, CardDef> = {
+  major: {
+    type: "major",
+    name: "Major",
+    short: "MJ",
+    initiative: 9,
+    role: "command",
+    blurb: "Senior command card. Only one in the deck. No token on the map.",
+    actions: [
+      { id: "reinforce", name: "Reinforce", n: 3, text: "Add up to 3 cards from your reserve to your discard pile." },
+      { id: "rally", name: "Rally", n: 2, text: "Draw 2 cards and play them this turn." },
+    ],
+  },
   captain: {
     type: "captain",
     name: "Captain",
     short: "CP",
-    initiative: 9,
+    initiative: 8,
     role: "command",
-    blurb: "Command card. No token on the map.",
+    blurb: "Command card. Only one in the deck. No token on the map.",
     actions: [
-      { id: "rally", name: "Rally", n: 2, text: "Draw 2 cards and play them this turn." },
-      { id: "reinforce", name: "Reinforce", n: 2, text: "Add up to 2 cards from your reserve to your discard pile." },
-      { id: "clear", name: "Clear comms", n: 2, text: "Remove up to 2 Static cards from your hand and discard pile." },
-    ],
-  },
-  adjutant: {
-    type: "adjutant",
-    name: "Adjutant",
-    short: "AD",
-    initiative: 7,
-    role: "command",
-    blurb: "Command card. No token on the map.",
-    actions: [
-      { id: "rally", name: "Rally", n: 1, text: "Draw 1 card and play it this turn." },
       { id: "reinforce", name: "Reinforce", n: 1, text: "Add 1 card from your reserve to your discard pile." },
-      { id: "clear", name: "Clear comms", n: 1, text: "Remove 1 Static card from your hand or discard pile." },
+      { id: "guide", name: "Guide", n: 1, text: "Move any one of your units (not pinned) up to 1 hex." },
     ],
   },
+  adjutantA: adjutant("adjutantA"),
+  adjutantB: adjutant("adjutantB"),
   scout: {
     type: "scout",
     name: "Pathfinder",
     short: "PF",
     initiative: 6,
     role: "unit",
-    blurb: "Fast and hard to hit. Clogs the enemy deck with Static.",
+    blurb: "Fast and hard to hit. Scouts the way: other units only enter hexes a Pathfinder has entered. Clogs the enemy deck with Static.",
     actions: [
-      { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes." },
+      { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes. Every hex it enters becomes a path for your other units." },
       { id: "shoot", name: "Fire", dice: 1, range: 3, text: "Attack with 1 d10, range 3." },
       { id: "sabotage", name: "Sabotage", range: 2, text: "If an enemy unit is within 2 hexes, the enemy adds a Static card to their discard pile." },
     ],
@@ -145,7 +168,7 @@ export const CARDS: Record<CardType, CardDef> = {
     short: "~",
     initiative: 1,
     role: "dead",
-    blurb: "Dead weight from enemy sabotage. Can only be bid or discarded.",
+    blurb: "Dead weight from enemy sabotage. It pollutes your deck for good: it can only be bid or discarded.",
     actions: [],
   },
 };
@@ -158,8 +181,10 @@ export const RECOVER: ActionSpec = {
 };
 
 export const START_DECK: Partial<Record<CardType, number>> = {
+  major: 1,
   captain: 1,
-  adjutant: 1,
+  adjutantA: 1,
+  adjutantB: 1,
   scout: 2,
   troopA: 3,
   troopB: 3,
@@ -167,8 +192,8 @@ export const START_DECK: Partial<Record<CardType, number>> = {
   sniper: 2,
 };
 
+/** Command cards have no reserve: each deck holds exactly one of each. */
 export const START_RESERVE: Partial<Record<CardType, number>> = {
-  adjutant: 1,
   scout: 2,
   troopA: 3,
   troopB: 3,

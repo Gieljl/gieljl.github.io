@@ -111,6 +111,13 @@ export interface GameState {
   seed: number;
   nextCardId: number;
   winner: Side | null;
+  /**
+   * Pathfinding: per side, the hexes its units may enter. A side starts with
+   * its start and spawn hexes; every hex its Pathfinder enters is added.
+   */
+  paths: [number[], number[]];
+  /** Ids of this round's bid cards: those were not played as orders. */
+  bidIds: number[];
   /** Everything that happened as a result of the most recent action. */
   events: Array<GameEvent & { n: number }>;
   eventCount: number;
@@ -124,6 +131,10 @@ export type Action =
       side: Side;
       cardId: number;
       act: ActionId;
+      /** Push: the Rifles action to repeat. */
+      sub?: ActionId;
+      /** Guide: the friendly unit to move. */
+      mover?: UnitId;
       /** Destination of a move. */
       hex?: number;
       /** Enemy unit an attack is aimed at. */
@@ -132,7 +143,13 @@ export type Action =
     };
 
 export interface Option {
+  /** Unique within one card's options. */
+  key: string;
   act: ActionId;
+  /** Push: the Rifles action it repeats. */
+  sub?: ActionId;
+  /** Guide: the friendly unit it moves. */
+  mover?: UnitId;
   spec: ActionSpec;
   enabled: boolean;
   reason?: string;
@@ -191,6 +208,44 @@ function emit(state: GameState, event: GameEvent) {
 
 const unitName = (side: Side, id: UnitId) => `${SIDES[side].name} ${CARDS[id].name}`;
 
+/** The Rifles squad an Adjutant pushes. */
+export const PUSHES: Partial<Record<CardType, UnitId>> = { adjutantA: "troopA", adjutantB: "troopB" };
+
+/** The unit an option acts with: the guided unit, the pushed squad or the card's own unit. */
+export function actingUnit(state: GameState, side: Side, card: Card, option: Option): Unit | null {
+  if (option.mover) return unitOf(state, side, option.mover);
+  if (option.act === "push") return unitOf(state, side, PUSHES[card.type]!);
+  return CARDS[card.type].role === "unit" ? unitOf(state, side, card.type as UnitId) : null;
+}
+
+/** May units of this side enter the hex? Pathfinders go anywhere, the rest follow their paths. */
+export const onPath = (state: GameState, side: Side, hex: number): boolean => state.paths[side].includes(hex);
+
+/** Mark the hexes a Pathfinder entered moving from `from` to `to` (its route included). */
+function scout(state: GameState, side: Side, from: number, to: number) {
+  const sc = scenarioOf(state);
+  const route = [to];
+  if (distance(sc, from, to) === 2) {
+    // The hexes it can pass through on the way (one or two of them).
+    for (const n of neighbors(sc, from)) {
+      if (
+        distance(sc, n, to) === 1 &&
+        TERRAIN[sc.terrain[n]!].passable &&
+        !unitsAt(state, n).some((u) => u.side !== side)
+      ) {
+        route.push(n);
+      }
+    }
+  }
+  for (const hex of route) if (!state.paths[side].includes(hex)) state.paths[side].push(hex);
+}
+
+/** Put a unit on a new hex; a Pathfinder scouts its route. */
+function relocate(state: GameState, unit: Unit, to: number) {
+  if (unit.id === "scout") scout(state, unit.side, unit.hex, to);
+  unit.hex = to;
+}
+
 // ---------------------------------------------------------------- setup
 
 export function newGame(scenarioId: string, seed: number): GameState {
@@ -210,6 +265,8 @@ export function newGame(scenarioId: string, seed: number): GameState {
     seed: seed | 0,
     nextCardId: 1,
     winner: null,
+    paths: [[], []],
+    bidIds: [],
     events: [],
     eventCount: 0,
     log: [],
@@ -231,7 +288,10 @@ export function newGame(scenarioId: string, seed: number): GameState {
     for (const id of UNIT_IDS) {
       const hex = side === 0 ? sc.starts[id] : mirrorHex(sc, sc.starts[id]);
       state.units.push({ id, side, hex, pinned: false });
+      if (!state.paths[side].includes(hex)) state.paths[side].push(hex);
     }
+    const spawn = side === 0 ? sc.spawn : mirrorHex(sc, sc.spawn);
+    if (!state.paths[side].includes(spawn)) state.paths[side].push(spawn);
   }
   state.initiative = rand(state) < 0.5 ? 0 : 1;
   log(state, null, `${sc.name}: first to ${sc.target} victory points wins.`);
@@ -267,8 +327,12 @@ function startRound(state: GameState) {
 
 // ---------------------------------------------------------------- queries
 
-/** Hexes a unit can end a move on, moving at most `steps` hexes. */
+/**
+ * Hexes a unit can end a move on, moving at most `steps` hexes. Except for the
+ * Pathfinder, a unit only moves over hexes on its side's paths.
+ */
 export function reachable(state: GameState, unit: Unit, steps: number): number[] {
+  const free = unit.id === "scout";
   const sc = scenarioOf(state);
   const seen = new Map<number, number>([[unit.hex, 0]]);
   let frontier = [unit.hex];
@@ -278,6 +342,7 @@ export function reachable(state: GameState, unit: Unit, steps: number): number[]
       for (const n of neighbors(sc, hex)) {
         if (seen.has(n) || !TERRAIN[sc.terrain[n]!].passable) continue;
         if (unitsAt(state, n).some((u) => u.side !== unit.side)) continue;
+        if (!free && !onPath(state, unit.side, n)) continue;
         seen.set(n, d);
         next.push(n);
       }
@@ -351,29 +416,25 @@ function defeated(state: GameState, side: Side): boolean {
   return !UNIT_IDS.some((id) => p.reserve[id] > 0) || !spawnOpen(state, side);
 }
 
-/** Every action the given card offers right now, including disabled ones. */
-export function cardOptions(state: GameState, side: Side, card: Card): Option[] {
-  const def = CARDS[card.type];
-  const p = state.players[side];
-  const hold: Option = { act: "hold", spec: HOLD, enabled: true, needs: "none" };
-  if (def.role === "dead") return [hold];
-
-  const unit = def.role === "unit" ? unitOf(state, side, card.type as UnitId) : null;
-  if (unit && unit.hex < 0) {
-    const off: Option = {
-      act: def.actions[0].id,
-      spec: def.actions[0],
-      enabled: false,
-      reason: "This unit is off the board. Reinforce it to bring it back at your spawn hex.",
-      needs: "none",
-    };
-    return [off, hold];
-  }
-  if (unit?.pinned) return [{ act: "recover", spec: RECOVER, enabled: true, needs: "none" }, hold];
-
+/** Options of one unit's own actions (used by unit cards and by Push). */
+function unitOptions(state: GameState, side: Side, unit: Unit, specs: ActionSpec[]): Option[] {
   const sc = scenarioOf(state);
-  const options: Option[] = def.actions.map((spec): Option => {
+  if (unit.hex < 0) {
+    return [
+      {
+        key: specs[0].id,
+        act: specs[0].id,
+        spec: specs[0],
+        enabled: false,
+        reason: "This unit is off the board. Reinforce it to bring it back at your spawn hex.",
+        needs: "none",
+      },
+    ];
+  }
+  if (unit.pinned) return [{ key: "recover", act: "recover", spec: RECOVER, enabled: true, needs: "none" }];
+  return specs.map((spec): Option => {
     const off = (reason: string, needs: Option["needs"] = "none"): Option => ({
+      key: spec.id,
       act: spec.id,
       spec,
       enabled: false,
@@ -382,20 +443,21 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
     });
     switch (spec.id) {
       case "move": {
-        const targets = reachable(state, unit!, spec.n ?? 1);
+        const targets = reachable(state, unit, spec.n ?? 1);
         return targets.length
-          ? { act: "move", spec, enabled: true, needs: "hex", targets }
-          : off("No free hex in reach.", "hex");
+          ? { key: "move", act: "move", spec, enabled: true, needs: "hex", targets }
+          : off(unit.id === "scout" ? "No free hex in reach." : "No free hex on your paths in reach.", "hex");
       }
       case "shoot":
       case "suppress": {
-        let enemies = enemiesInRange(state, unit!, spec.range ?? 1);
+        let enemies = enemiesInRange(state, unit, spec.range ?? 1);
         if (!enemies.length) return off("No enemy in range.", "hex");
         if (spec.id === "suppress") {
           enemies = enemies.filter((e) => !e.pinned);
           if (!enemies.length) return off("Every enemy in range is already pinned.", "hex");
         }
         return {
+          key: spec.id,
           act: spec.id,
           spec,
           enabled: true,
@@ -405,30 +467,92 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
         };
       }
       case "capture": {
-        if (!(unit!.hex in sc.objectives)) return off("Not standing on an objective.");
-        if (state.flags[unit!.hex] === side) return off("You already hold this objective.");
-        return { act: "capture", spec, enabled: true, needs: "none" };
+        if (!(unit.hex in sc.objectives)) return off("Not standing on an objective.");
+        if (state.flags[unit.hex] === side) return off("You already hold this objective.");
+        return { key: "capture", act: "capture", spec, enabled: true, needs: "none" };
       }
       case "sabotage":
-        return enemiesInRange(state, unit!, spec.range ?? 2).length
-          ? { act: "sabotage", spec, enabled: true, needs: "none" }
+        return enemiesInRange(state, unit, spec.range ?? 2).length
+          ? { key: "sabotage", act: "sabotage", spec, enabled: true, needs: "none" }
           : off("No enemy within 2 hexes.");
-      case "rally":
-        return p.deck.length + p.discard.length > 0
-          ? { act: "rally", spec, enabled: true, needs: "none" }
-          : off("No cards left to draw.");
-      case "reinforce":
-        return reinforceable(state, side).length
-          ? { act: "reinforce", spec, enabled: true, needs: "picks" }
-          : off("Your reserve is empty.", "picks");
-      case "clear": {
-        const has = [...p.hand, ...p.discard].some((c) => c.type === "static");
-        return has ? { act: "clear", spec, enabled: true, needs: "none" } : off("You have no Static to remove.");
-      }
       default:
         return off("Not available.");
     }
   });
+}
+
+/** Every action the given card offers right now, including disabled ones. */
+export function cardOptions(state: GameState, side: Side, card: Card): Option[] {
+  const def = CARDS[card.type];
+  const p = state.players[side];
+  const hold: Option = { key: "hold", act: "hold", spec: HOLD, enabled: true, needs: "none" };
+  if (def.role === "dead") return [hold];
+  if (def.role === "unit") return [...unitOptions(state, side, unitOf(state, side, card.type as UnitId), def.actions), hold];
+
+  const options: Option[] = [];
+  for (const spec of def.actions) {
+    const off = (reason: string, needs: Option["needs"] = "none"): Option => ({
+      key: spec.id,
+      act: spec.id,
+      spec,
+      enabled: false,
+      reason,
+      needs,
+    });
+    switch (spec.id) {
+      case "rally":
+        options.push(
+          p.deck.length + p.discard.length > 0
+            ? { key: "rally", act: "rally", spec, enabled: true, needs: "none" }
+            : off("No cards left to draw."),
+        );
+        break;
+      case "reinforce":
+        options.push(
+          reinforceable(state, side).length
+            ? { key: "reinforce", act: "reinforce", spec, enabled: true, needs: "picks" }
+            : off("Your reserve is empty.", "picks"),
+        );
+        break;
+      case "guide": {
+        // One option per friendly unit on the board.
+        const movable = liveUnits(state, side).filter((u) => !u.pinned);
+        if (!movable.length) {
+          options.push(off("No unit can be moved.", "hex"));
+          break;
+        }
+        for (const u of movable) {
+          const targets = reachable(state, u, spec.n ?? 1);
+          const guided: ActionSpec = { ...spec, name: `Guide ${CARDS[u.id].name}`, text: `Move ${CARDS[u.id].name} up to 1 hex.` };
+          options.push(
+            targets.length
+              ? { key: `guide-${u.id}`, act: "guide", mover: u.id, spec: guided, enabled: true, needs: "hex", targets }
+              : { key: `guide-${u.id}`, act: "guide", mover: u.id, spec: guided, enabled: false, needs: "hex", reason: "No free hex on your paths next to it." },
+          );
+        }
+        break;
+      }
+      case "push": {
+        const squad = PUSHES[card.type]!;
+        const squadDef = CARDS[squad];
+        const playedOne = p.played.some((c) => c.type === squad && !state.bidIds.includes(c.id));
+        for (const inner of unitOptions(state, side, unitOf(state, side, squad), squadDef.actions)) {
+          options.push({
+            ...inner,
+            key: `push-${inner.act}`,
+            act: "push",
+            sub: inner.act,
+            spec: { ...inner.spec, name: `${spec.name}: ${inner.spec.name}`, text: `${squadDef.name} again: ${inner.spec.text}` },
+            enabled: inner.enabled && playedOne,
+            reason: !playedOne ? `Play a ${squadDef.name} card this round first.` : inner.reason,
+          });
+        }
+        break;
+      }
+      default:
+        options.push(off("Not available."));
+    }
+  }
   options.push(hold);
   return options;
 }
@@ -454,7 +578,9 @@ export function applyAction(prev: GameState, action: Action): GameState {
 
   if (state.phase !== "play" || state.active !== action.side) throw new Error("It is not your turn.");
   const card = p.hand[index];
-  const option = cardOptions(state, action.side, card).find((o) => o.act === action.act);
+  const option = cardOptions(state, action.side, card).find(
+    (o) => o.act === action.act && o.sub === action.sub && o.mover === action.mover,
+  );
   if (!option || !option.enabled) throw new Error(option?.reason ?? "That action is not available.");
   if (option.units) {
     if (!action.target || !option.units.includes(action.target)) throw new Error("Invalid target.");
@@ -479,8 +605,12 @@ function resolveBids(state: GameState) {
   const b = init(1);
   const before = state.initiative;
   if (a !== b) state.initiative = a > b ? 0 : 1;
+  state.bidIds = [];
   for (const side of [0, 1] as Side[]) {
-    if (state.bids[side]) state.players[side].played.push(state.bids[side]!);
+    if (state.bids[side]) {
+      state.players[side].played.push(state.bids[side]!);
+      state.bidIds.push(state.bids[side]!.id);
+    }
   }
   const types: [CardType | null, CardType | null] = [state.bids[0]?.type ?? null, state.bids[1]?.type ?? null];
   state.bids = [null, null];
@@ -503,9 +633,9 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
   const p = state.players[side];
   const sc = scenarioOf(state);
   const def = CARDS[card.type];
-  const unit = def.role === "unit" ? unitOf(state, side, card.type as UnitId) : null;
+  const unit = actingUnit(state, side, card, option);
   const spec = option.spec;
-  const who = unit ? unitName(side, unit.id) : `${SIDES[side].name} ${def.name}`;
+  const who = unit && def.role === "unit" ? unitName(side, unit.id) : `${SIDES[side].name} ${def.name}`;
   const note = (text: string) => {
     log(state, side, text);
     emit(state, { kind: "other", side, text });
@@ -521,9 +651,22 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       return;
     case "move": {
       const from = unit!.hex;
-      unit!.hex = action.hex!;
+      relocate(state, unit!, action.hex!);
       log(state, side, `${who} moves.`);
       emit(state, { kind: "move", side, unit: unit!.id, from, to: unit!.hex });
+      return;
+    }
+    case "guide": {
+      const from = unit!.hex;
+      relocate(state, unit!, action.hex!);
+      log(state, side, `${SIDES[side].name} Captain guides ${CARDS[unit!.id].name} 1 hex.`);
+      emit(state, { kind: "move", side, unit: unit!.id, from, to: unit!.hex });
+      return;
+    }
+    case "push": {
+      note(`${who} pushes ${CARDS[unit!.id].name} to act again.`);
+      const squadCard: Card = { id: card.id, type: unit!.id };
+      resolve(state, { ...action, act: option.sub!, sub: undefined }, squadCard, { ...option, key: option.sub!, act: option.sub!, sub: undefined });
       return;
     }
     case "capture":
@@ -600,19 +743,6 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
         `${who} reinforces: ${picks.map((t) => CARDS[t].name).join(", ")} added to the discard pile.` +
           (returned.length ? ` ${returned.join(" and ")} returns at the spawn hex.` : ""),
       );
-      return;
-    }
-    case "clear": {
-      let removed = 0;
-      for (const pile of [p.hand, p.discard]) {
-        for (let i = pile.length - 1; i >= 0 && removed < (spec.n ?? 1); i--) {
-          if (pile[i].type === "static") {
-            pile.splice(i, 1);
-            removed++;
-          }
-        }
-      }
-      note(`${who} clears ${removed} Static card${removed === 1 ? "" : "s"}.`);
       return;
     }
   }

@@ -26,10 +26,20 @@ export function GlyphShape({ type }: { type: CardType }) {
           <path d="M12 2.5v5 M12 16.5v5 M2.5 12h5 M16.5 12h5" />
         </g>
       );
-    case "captain":
+    case "major":
       return <path fill="currentColor" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />;
-    case "adjutant":
-      return <path {...line} d="M6 11 L12 5 L18 11 M6 18.5h12" />;
+    case "captain":
+      return <path {...line} strokeWidth={3.2} d="M5 8.5h14 M5 15.5h14" />;
+    case "adjutantA":
+    case "adjutantB":
+      return (
+        <g>
+          <path {...line} d="M6 9 L12 3.5 L18 9" />
+          <text x="12" y="21.5" textAnchor="middle" fontSize="13" fontWeight="800" fill="currentColor" fontFamily="system-ui, sans-serif">
+            {type === "adjutantA" ? "A" : "B"}
+          </text>
+        </g>
+      );
     default:
       return <path {...line} strokeWidth={2.2} d="M2.5 12l3-5 4.5 10 4-10 4.5 10 3-5" />;
   }
@@ -40,6 +50,18 @@ export function Glyph({ type, size = 24 }: { type: CardType; size?: number }) {
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
       <GlyphShape type={type} />
     </svg>
+  );
+}
+
+/** Pathfinding mark: a hex the side's Pathfinder has opened for its other units. */
+export function PathMark({ x, y, color, title }: { x: number; y: number; color: string; title: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`} pointerEvents="none">
+      <title>{title}</title>
+      <circle r="7.5" fill={color} stroke="#10130f" strokeWidth="1.5" />
+      <ellipse cx="-2.4" cy="1.6" rx="1.7" ry="3" fill="#fff" transform="rotate(-12 -2.4 1.6)" />
+      <ellipse cx="2.4" cy="-1.8" rx="1.7" ry="3" fill="#fff" transform="rotate(12 2.4 -1.8)" />
+    </g>
   );
 }
 

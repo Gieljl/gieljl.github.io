@@ -1,7 +1,7 @@
 import * as React from "react";
 import { CARDS, SIDES, Scenario, Side, TERRAIN, colOf, mirrorHex, rowOf } from "./engine/data";
 import { GameState, Unit, strength } from "./engine/engine";
-import { GlyphShape } from "./Glyph";
+import { GlyphShape, PathMark } from "./Glyph";
 
 const S = 40;
 const HEX_W = Math.sqrt(3) * S;
@@ -253,6 +253,17 @@ export function MapView(props: MapProps) {
                     </text>
                   </g>
                 )}
+                {([0, 1] as Side[])
+                  .filter((side) => state.paths[side].includes(hex))
+                  .map((side) => (
+                    <PathMark
+                      key={side}
+                      x={x + 27}
+                      y={y + (side === 0 ? 15 : -15)}
+                      color={SIDES[side].color}
+                      title={`${SIDES[side].name} path: scouted by their Pathfinder`}
+                    />
+                  ))}
                 {isTarget && (
                   <polygon
                     points={hexPoints(x, y, S - 4)}

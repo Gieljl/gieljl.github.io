@@ -1,6 +1,6 @@
 import { CARDS, SCENARIOS, Side, distance, getScenario, mirrorHex, neighbors } from "./data";
 import { aiAction } from "./ai";
-import { GameState, applyAction, cardOptions, newGame, spawnHex, strength, unitOf, viewFor } from "./engine";
+import { GameState, applyAction, cardOptions, newGame, reachable, spawnHex, strength, unitOf, viewFor } from "./engine";
 
 const play = (state: GameState, maxSteps = 5000) => {
   let steps = 0;
@@ -170,6 +170,78 @@ describe("yasatwar engine", () => {
       }
     }
     console.log("wins", wins, "avg rounds", rounds / (15 * SCENARIOS.length));
-    expect(Object.keys(CARDS)).toHaveLength(8);
+    expect(Object.keys(CARDS)).toHaveLength(10);
+  });
+
+  it("has the new command cards and initiatives", () => {
+    expect(CARDS.major.initiative).toBe(9);
+    expect(CARDS.captain.initiative).toBe(8);
+    expect(CARDS.adjutantA.initiative).toBe(7);
+    expect(CARDS.adjutantB.initiative).toBe(7);
+    expect(CARDS.scout.initiative).toBe(6);
+    expect(CARDS.troopA.initiative).toBe(5);
+    expect(CARDS.sniper.initiative).toBe(4);
+    expect(CARDS.gunner.initiative).toBe(3);
+    expect(CARDS.static.initiative).toBe(1);
+    const s = newGame("crossroads", 11);
+    for (const type of ["major", "captain", "adjutantA", "adjutantB"] as const) {
+      expect(strength(s, 0, type)).toBe(1);
+      expect(s.players[0].reserve[type]).toBe(0);
+    }
+  });
+
+  it("only the Pathfinder enters unscouted hexes, and it opens them for the others", () => {
+    const s = newGame("crossroads", 12);
+    const sc = getScenario("crossroads");
+    const rifles = unitOf(s, 0, "troopA");
+    for (const h of reachable(s, rifles, 2)) expect(s.paths[0]).toContain(h);
+    const pf = unitOf(s, 0, "scout");
+    const dest = reachable(s, pf, 2).find((h) => !s.paths[0].includes(h) && distance(sc, pf.hex, h) === 2)!;
+    expect(dest).toBeDefined();
+    s.phase = "play";
+    s.active = 0;
+    s.players[0].hand = [{ id: 7100, type: "scout" }, { id: 7101, type: "static" }];
+    const next = applyAction(s, { t: "play", side: 0, cardId: 7100, act: "move", hex: dest });
+    expect(next.paths[0]).toContain(dest);
+    // the route counts too: some hex between start and destination is now a path
+    expect(next.paths[0].some((h) => distance(sc, h, dest) === 1 && distance(sc, h, pf.hex) === 1)).toBe(true);
+    expect(next.paths[1]).not.toContain(dest);
+  });
+
+  it("the Captain guides any friendly unit 1 hex along its paths", () => {
+    const s = newGame("crossroads", 13);
+    s.phase = "play";
+    s.active = 0;
+    s.players[0].hand = [{ id: 7200, type: "captain" }, { id: 7201, type: "static" }];
+    const opts = cardOptions(s, 0, s.players[0].hand[0]).filter((o) => o.act === "guide");
+    expect(opts.map((o) => o.mover).sort()).toEqual(["gunner", "scout", "sniper", "troopA", "troopB"]);
+    const sc = getScenario("crossroads");
+    const g = opts.find((o) => o.mover === "gunner" && o.enabled)!;
+    const from = unitOf(s, 0, "gunner").hex;
+    const to = g.targets![0];
+    expect(distance(sc, from, to)).toBe(1);
+    const next = applyAction(s, { t: "play", side: 0, cardId: 7200, act: "guide", mover: "gunner", hex: to });
+    expect(unitOf(next, 0, "gunner").hex).toBe(to);
+  });
+
+  it("an Adjutant pushes its squad only after a card of that squad was played", () => {
+    let s = newGame("crossroads", 14);
+    s.phase = "play";
+    s.active = 0;
+    s.players[0].hand = [{ id: 7300, type: "adjutantA" }, { id: 7301, type: "troopA" }, { id: 7302, type: "static" }];
+    const before = cardOptions(s, 0, s.players[0].hand[0]).filter((o) => o.act === "push");
+    expect(before.map((o) => o.sub)).toEqual(["move", "shoot", "capture"]);
+    expect(before.every((o) => !o.enabled)).toBe(true);
+    const mv = cardOptions(s, 0, s.players[0].hand[1]).find((o) => o.act === "move")!;
+    s = applyAction(s, { t: "play", side: 0, cardId: 7301, act: "move", hex: mv.targets![0] });
+    const push = cardOptions(s, 0, s.players[0].hand[0]).find((o) => o.act === "push" && o.sub === "move")!;
+    expect(push.enabled).toBe(true);
+    const at = unitOf(s, 0, "troopA").hex;
+    const to = push.targets!.find((h) => h !== at)!;
+    s = applyAction(s, { t: "play", side: 0, cardId: 7300, act: "push", sub: "move", hex: to });
+    expect(unitOf(s, 0, "troopA").hex).toBe(to);
+    // Adjutant B does not push squad A
+    const b = cardOptions(s, 0, { id: 1, type: "adjutantB" }).filter((o) => o.act === "push");
+    expect(b.every((o) => !o.enabled)).toBe(true);
   });
 });

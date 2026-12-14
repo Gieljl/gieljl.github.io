@@ -23,6 +23,7 @@ import {
   GameEvent,
   GameState,
   Option,
+  actingUnit,
   applyAction,
   attackOdds,
   cardOptions,
@@ -53,14 +54,14 @@ const commit = (prev: Saved, action: Action): Saved => ({
   actions: [...prev.actions, action],
 });
 
-const STORAGE_KEY = "yasatwar:v2";
+const STORAGE_KEY = "yasatwar:v3";
 
 function loadSaved(): Saved | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw) as Saved;
-    if (!saved.start || !Array.isArray(saved.actions) || !Array.isArray(saved.game?.events)) return null;
+    if (!saved.start || !Array.isArray(saved.actions) || !Array.isArray(saved.game?.events) || !Array.isArray(saved.game?.paths)) return null;
     return saved;
   } catch {
     return null;
@@ -323,13 +324,22 @@ function Rules() {
         <li><b>Score.</b> Each objective (★) you hold scores its value. First to the target wins.</li>
       </ol>
       <h3>Cards and units</h3>
-      <p>A unit card orders the matching token on the map. Command cards (Captain, Adjutant) draw cards, bring in reinforcements from your reserve, or remove Static. Only Rifles squads can capture objectives; a flag stays until an enemy squad captures the hex.</p>
+      <p>A unit card orders the matching token on the map. Only Rifles squads can capture objectives; a flag stays until an enemy squad captures the hex.</p>
+      <p>Command cards have no token and only one copy each in your deck:</p>
+      <ul>
+        <li><b>Major</b> (initiative 9) — Reinforce 3 or Rally 2.</li>
+        <li><b>Captain</b> (initiative 8) — Reinforce 1 or Guide: move any one of your units (not pinned) 1 hex.</li>
+        <li><b>Adjutant A / B</b> (initiative 7, one per Rifles squad) — Reinforce 1 or Push: if you played a card of that squad this round (not as your bid), the squad takes one of its actions again.</li>
+      </ul>
+      <p>Initiative of the unit cards: Pathfinder 6, Rifles 5, Marksman 4, Heavy 3. Static is 1.</p>
+      <h3>Pathfinding</h3>
+      <p>Your Pathfinder moves freely; every other unit may only enter hexes on your paths, marked with a footprint icon in your colour. You start with paths on your start hexes and your spawn hex; every hex your Pathfinder enters (its route included) joins them for good. Without a Pathfinder on the board, no new paths are opened.</p>
       <h3>Attacks</h3>
       <p>Roll the listed number of ten-sided dice (d10). Any die that reaches the target's defence hits. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus 1 for every hex beyond the adjacent one. The Marksman ignores cover and range: it always needs armour +2. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
       <h3>Spawn hex ⊕</h3>
       <p>Each side has a spawn hex at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
       <h3>Pinned and Static</h3>
-      <p>A pinned unit must spend its next card to recover. Static cards do nothing: they are added by enemy Pathfinders and clog your hand until a command card clears them.</p>
+      <p>A pinned unit must spend its next card to recover. Static cards do nothing: they are added by enemy Pathfinders and pollute your deck for good. You can only bid them (initiative 1) or discard them.</p>
       <h3>Terrain</h3>
       <ul>
         {Object.values(TERRAIN).map((t) => (
@@ -518,7 +528,10 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   const selDef = selCard ? CARDS[selCard.type] : null;
   const selUnit = selCard && selDef!.role === "unit" ? unitOf(game, viewer, selCard.type as UnitId) : null;
   const options = selCard ? cardOptions(game, viewer, selCard) : [];
-  const isAttack = pending?.act === "shoot" || pending?.act === "suppress";
+  const pendingAct = pending ? pending.sub ?? pending.act : null;
+  const isAttack = pendingAct === "shoot" || pendingAct === "suppress";
+  /** The unit the pending action moves or fires with (a guided unit, a pushed squad or the card's own unit). */
+  const actor = selCard && pending ? actingUnit(game, viewer, selCard, pending) : selUnit;
 
   const pickOption = (o: Option) => {
     if (!selCard || !o.enabled) return;
@@ -527,7 +540,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       setChosenHex(null);
       setInspect(null);
     } else if (o.needs === "picks") setReinforce(o);
-    else dispatch({ t: "play", side: viewer, cardId: selCard.id, act: o.act });
+    else dispatch({ t: "play", side: viewer, cardId: selCard.id, act: o.act, sub: o.sub, mover: o.mover });
   };
 
   const targetsAt = (hex: number) =>
@@ -549,10 +562,11 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
 
   const confirmHex = () => {
     if (!selCard || !pending || chosenHex === null) return;
+    const base = { t: "play" as const, side: viewer, cardId: selCard.id, act: pending.act, sub: pending.sub, mover: pending.mover };
     if (pending.units) {
-      if (chosenTarget) dispatch({ t: "play", side: viewer, cardId: selCard.id, act: pending.act, target: chosenTarget });
+      if (chosenTarget) dispatch({ ...base, target: chosenTarget });
     } else {
-      dispatch({ t: "play", side: viewer, cardId: selCard.id, act: pending.act, hex: chosenHex });
+      dispatch({ ...base, hex: chosenHex });
     }
   };
 
@@ -637,35 +651,35 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     let body: React.ReactNode;
     if (pending) {
       let detail: React.ReactNode = "Tap a highlighted hex on the map.";
-      if (chosenHex !== null && isAttack && selUnit) {
+      if (chosenHex !== null && isAttack && actor) {
         const choices = targetsAt(chosenHex);
         const target = choices.find((u) => u.id === chosenTarget) ?? choices[0];
-        const o = attackOdds(game, selUnit, target, pending.act as "shoot" | "suppress");
+        const o = attackOdds(game, actor, target, pendingAct as "shoot" | "suppress");
         detail = (
           <>
-            Target <b>{CARDS[target.id].name}</b>: {o.dice} d10, need <b>{o.need}+</b> · <b>{pct(o.chance)}</b> to {pending.act === "suppress" ? "pin" : "hit"}
+            Target <b>{CARDS[target.id].name}</b>: {o.dice} d10, need <b>{o.need}+</b> · <b>{pct(o.chance)}</b> to {pendingAct === "suppress" ? "pin" : "hit"}
             <span className="yw-muted">
               {" "}
               (armour {o.armor} + cover {o.cover} + range {o.rangePenalty}
-              {pending.act === "suppress" ? " − 1 suppress" : ""}
-              {selUnit.id === "sniper" ? ", marksman ignores cover" : ""})
+              {pendingAct === "suppress" ? " − 1 suppress" : ""}
+              {actor.id === "sniper" ? ", marksman ignores cover" : ""})
             </span>
             {choices.length > 1 && (
               <span className="yw-unit-pick">
                 {choices.map((u) => (
                   <button key={u.id} aria-pressed={u.id === target.id} onClick={() => setChosenTarget(u.id)}>
-                    {CARDS[u.id].name} · {pct(attackOdds(game, selUnit, u, pending.act as "shoot" | "suppress").chance)}
+                    {CARDS[u.id].name} · {pct(attackOdds(game, actor, u, pendingAct as "shoot" | "suppress").chance)}
                   </button>
                 ))}
               </span>
             )}
           </>
         );
-      } else if (chosenHex !== null && selUnit) {
+      } else if (chosenHex !== null && actor) {
         const t = TERRAIN[sc.terrain[chosenHex]!];
         detail = (
           <>
-            Move {distance(sc, selUnit.hex, chosenHex)} hex to <b>{t.name}</b> <span className="yw-muted">({t.note})</span>
+            Move {actor.id !== selUnit?.id ? `${CARDS[actor.id].name} ` : ""}{distance(sc, actor.hex, chosenHex)} hex to <b>{t.name}</b> <span className="yw-muted">({t.note})</span>
           </>
         );
       }
@@ -708,7 +722,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       body = (
         <div className="yw-opts">
           {options.map((o) => (
-            <button key={o.act} className={o.act === "hold" ? "yw-opt yw-opt-hold" : "yw-opt"} disabled={!o.enabled} onClick={() => pickOption(o)}>
+            <button key={o.key} className={o.act === "hold" ? "yw-opt yw-opt-hold" : "yw-opt"} disabled={!o.enabled} onClick={() => pickOption(o)}>
               <b>{o.spec.name}</b>
               <span>{o.spec.text}</span>
               {!o.enabled && <em>{o.reason}</em>}
@@ -776,7 +790,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           targets={inReplay ? [] : pending?.targets ?? []}
           targetKind={pending && !inReplay ? (isAttack ? "attack" : "move") : null}
           chosenHex={inReplay ? null : chosenHex}
-          focusHex={!inReplay && selUnit && selUnit.hex >= 0 ? selUnit.hex : null}
+          focusHex={!inReplay && actor && actor.hex >= 0 ? actor.hex : null}
           inspectHex={inspect}
           onHexTap={onHexTap}
         />
