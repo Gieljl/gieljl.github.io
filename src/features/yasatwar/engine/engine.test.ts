@@ -326,4 +326,58 @@ describe("yasatwar engine", () => {
     expect(opt.enabled).toBe(true);
     expect(opt.units!.sort()).toEqual(["pathA", "pathB", "pathC", "riflesA", "riflesB", "riflesC"]);
   });
+
+  it("victory points follow control: a capture takes the hex and its points from the enemy", () => {
+    let s = newGame("crossroads", 21);
+    const sc = getScenario("crossroads");
+    const obj = Number(Object.keys(sc.objectives).find((h) => sc.objectives[Number(h)] === 2));
+    // both Rifles A squads on the same objective hex
+    unitOf(s, 0, "riflesA").hex = obj;
+    unitOf(s, 1, "riflesA").hex = obj;
+    s.phase = "play";
+    s.active = 0;
+    s.players[0].hand = [{ id: 7600, type: "riflesA" }];
+    s.players[1].hand = [{ id: 7601, type: "riflesA" }];
+    s = applyAction(s, { t: "play", side: 0, cardId: 7600, act: "capture" });
+    expect(s.flags[obj]).toBe(0);
+    expect(s.players[0].vp).toBe(2);
+    expect(s.active).toBe(1);
+    // the enemy takes it over while side 0 still stands there
+    s = applyAction(s, { t: "play", side: 1, cardId: 7601, act: "capture" });
+    expect(s.flags[obj]).toBe(1);
+    expect(s.players[0].vp).toBe(0);
+    expect(s.players[1].vp).toBe(2);
+  });
+
+  it("units may end a move on a hex with enemies but not move through it", () => {
+    const s = newGame("crossroads", 22);
+    const sc = getScenario("crossroads");
+    const pf = unitOf(s, 0, "pathA");
+    const foe = unitOf(s, 1, "pathA");
+    const step = neighbors(sc, pf.hex).find((h) => sc.terrain[h] !== "water" && !s.units.some((u) => u.hex === h))!;
+    foe.hex = step;
+    const reach = reachable(s, pf, 2);
+    expect(reach).toContain(step);
+    // hexes only reachable through the enemy hex are not offered
+    const beyond = neighbors(sc, step).filter((h) => distance(sc, pf.hex, h) === 2);
+    for (const h of beyond) {
+      const other = neighbors(sc, pf.hex).some((m) => m !== step && neighbors(sc, m).includes(h) && sc.terrain[m] !== "water" && !s.units.some((u) => u.side === 1 && u.hex === m));
+      if (!other) expect(reach).not.toContain(h);
+    }
+  });
+
+  it("a side controlling the goal at the end of a round wins", () => {
+    let s = newGame("riverline", 23);
+    const sc = getScenario("riverline");
+    const objs = Object.keys(sc.objectives).map(Number).slice(0, sc.target);
+    for (const h of objs) s.flags[h] = 1;
+    s.players[1].vp = sc.target;
+    s.phase = "play";
+    s.active = 0;
+    s.turnsDone = 1;
+    s.players[0].hand = [{ id: 7700, type: "static" }];
+    s = applyAction(s, { t: "play", side: 0, cardId: 7700, act: "hold" });
+    expect(s.phase).toBe("over");
+    expect(s.winner).toBe(1);
+  });
 });

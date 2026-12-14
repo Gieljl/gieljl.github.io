@@ -195,8 +195,16 @@ export function MapView(props: MapProps) {
   // (two side by side, three in a triangle) so none overlap.
   const byHex = new Map<number, Unit[]>();
   for (const u of state.units) if (u.hex >= 0) byHex.set(u.hex, [...(byHex.get(u.hex) ?? []), u]);
+  // When both sides share a hex, the enemy at the top row and side 0 at the bottom.
+  const ROW: Array<number[]> = [[0], [-13, 13], [-18, 0, 18]];
   const place = (u: Unit) => {
-    const group = byHex.get(u.hex)!;
+    const all = byHex.get(u.hex)!;
+    if (all.some((o) => o.side !== u.side)) {
+      const mine = all.filter((o) => o.side === u.side);
+      const xs = ROW[Math.min(mine.length, 3) - 1];
+      return { dx: xs[mine.indexOf(u) % xs.length], dy: u.side === 0 ? 11 : -11, scale: 0.42 };
+    }
+    const group = all;
     const n = Math.min(group.length, 3);
     const [dx, dy] = SPREAD[n - 1][group.indexOf(u) % n];
     return { dx, dy, scale: n === 1 ? 0.88 : n === 2 ? 0.58 : 0.52 };
@@ -243,6 +251,14 @@ export function MapView(props: MapProps) {
                     <text x={x} y={y + 27.2} className="yw-cover" textAnchor="middle">
                       +{cover}
                     </text>
+                  </g>
+                )}
+                {owner !== undefined && (
+                  // The flag stays on the hex after the units leave: it shows who controls it.
+                  <g pointerEvents="none">
+                    <title>{`${SIDES[owner].name} flag: controls this objective`}</title>
+                    <path d={`M${x - 27} ${y + 6}V${y - 15}`} stroke="#10130f" strokeWidth="2.2" strokeLinecap="round" />
+                    <path d={`M${x - 26} ${y - 15}h11l-3 4.5l3 4.5h-11z`} fill={SIDES[owner].color} stroke="#10130f" strokeWidth="1.2" strokeLinejoin="round" />
                   </g>
                 )}
                 {value !== undefined && (

@@ -4,6 +4,7 @@ import {
   CARDS,
   ARMOR,
   CARD_TYPES,
+  ROUND_CAP,
   STACK_LIMIT,
   CardType,
   DIE,
@@ -58,7 +59,7 @@ const commit = (prev: Saved, action: Action): Saved => ({
   actions: [...prev.actions, action],
 });
 
-const STORAGE_KEY = "yasatwar:v4";
+const STORAGE_KEY = "yasatwar:v5";
 
 function loadSaved(): Saved | null {
   try {
@@ -137,8 +138,6 @@ function CardInfo({ type }: { type: CardType }) {
 
 function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInfo: (t: CardType) => void }) {
   const sc = getScenario(game.scenarioId);
-  const perRound: [number, number] = [0, 0];
-  for (const [hex, side] of Object.entries(game.flags)) perRound[side] += sc.objectives[Number(hex)];
   return (
     <div className="yw-forces">
       {[viewer, other(viewer)].map((side) => {
@@ -150,7 +149,7 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
               {SIDES[side].name} {mine ? "(you)" : "(enemy)"}
             </h3>
             <p className="yw-muted">
-              {p.vp} VP · +{perRound[side]} per round
+              Controls {p.vp} VP (goal {sc.target})
               {mine ? ` · deck ${p.deck.length} · discard ${p.discard.length} · played ${p.played.length}` : ` · ${p.hand.length} in hand`}
             </p>
             <table>
@@ -324,10 +323,12 @@ function Rules() {
       <ol>
         <li><b>Bid.</b> Both players draw 4 cards and secretly bid one. The higher initiative number goes first and takes the initiative token ⚑. On a tie, the player holding the token keeps it and goes first. Bid cards are discarded. In round 1 the token goes to a random player.</li>
         <li><b>Orders.</b> The leader plays all remaining cards one at a time, choosing one action per card (or discarding it). Then the other player does the same.</li>
-        <li><b>Score.</b> Each objective (★) you hold scores its value. First to the target wins.</li>
+        <li><b>Check.</b> Your victory points are the ★ values of the objectives you control right now. If you control the goal (or more) at the end of a round, you win. After round {ROUND_CAP} the side controlling the most wins.</li>
       </ol>
       <h3>Cards and units</h3>
-      <p>Your force has three squads, A, B and C, each with Rifles, a Pathfinder and a Heavy, plus one Marksman. A unit card orders the matching token on the map. Only Rifles can capture objectives; a flag stays until an enemy squad captures the hex.</p>
+      <p>Your force has three squads, A, B and C, each with Rifles, a Pathfinder and a Heavy, plus one Marksman. A unit card orders the matching token on the map. Only Rifles can capture objectives.</p>
+      <h3>Control</h3>
+      <p>Capturing an objective plants your flag on it: you control it and its ★ value counts as your victory points. The flag stays when your units leave. The enemy can take control by capturing the hex with its own Rifles, even while your units stand on it: the flag changes colour and you lose those points. Units may end a move on a hex with enemy units, but not move through it.</p>
       <ul>
         <li><b>Rifles</b> (initiative 5, 5 cards per squad): Advance 1 hex, Attack with 2 dice, or Capture.</li>
         <li><b>Pathfinder</b> (initiative 6, 4 cards per squad): Dash up to 2 hexes and make paths, Attack with 1 die, Fix (remove 1 Static in your hand from the game and draw 1 card) or Conceal (put 1 Static from the enemy's supply on the enemy's discard pile).</li>
@@ -355,7 +356,7 @@ function Rules() {
           <li key={t.name}><b>{t.name}:</b> {t.note}</li>
         ))}
       </ul>
-      <p className="yw-muted">Water (marked ⦸) cannot be entered; cross it at a bridge. Up to three friendly units can share a hex. Enemy units block movement, never line of fire.</p>
+      <p className="yw-muted">Water (marked ⦸) cannot be entered; cross it at a bridge. Up to three units of each side can share a hex, enemies included. A hex with enemy units stops your move there; it never blocks line of fire.</p>
       <h3>Replay</h3>
       <p>Tap ⟲ Replay on the map to step back through every action of the battle, then return to the live game.</p>
     </div>
@@ -417,7 +418,7 @@ function Setup({ onStart, onTutorial, onExit, canResume, onResume }: { onStart: 
             <button key={s.id} className={s.id === scenario ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setScenario(s.id)} aria-pressed={s.id === scenario}>
               <b>{s.name}</b>
               <span>{s.blurb}</span>
-              <span className="yw-muted">First to {s.target} VP</span>
+              <span className="yw-muted">Control {s.target} VP at the end of a round</span>
             </button>
           ))}
         </div>
@@ -685,7 +686,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       } else if (ev.kind === "score") {
         row = (
           <>
-            Round scored: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} +{ev.gains[0]}</b> · <b style={{ color: SIDES[1].light }}>{SIDES[1].name} +{ev.gains[1]}</b>
+            End of round, control: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {ev.held[0]} VP</b> · <b style={{ color: SIDES[1].light }}>{SIDES[1].name} {ev.held[1]} VP</b>
           </>
         );
       } else if (ev.kind === "move") {
@@ -712,7 +713,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         <button className="yw-icon" onClick={() => setInspect(null)} aria-label="Close">✕</button>
         <b>{terrain.name}</b> <span className="yw-muted">{terrain.note}</span>
         {value !== undefined && (
-          <div>★ Objective worth {value} per round · {owner === undefined ? "unclaimed" : `held by ${SIDES[owner].name}`}</div>
+          <div>★ Objective worth {value} VP · {owner === undefined ? "unclaimed" : `${SIDES[owner].name} flag: controlled by ${SIDES[owner].name}`}</div>
         )}
         {here.map((unit) => (
           <div key={unit.side + unit.id}>
@@ -836,7 +837,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           <b style={{ color: SIDES[0].light }}>
             {shown.initiative === 0 && <InitToken />}● {SIDES[0].name} {shown.players[0].vp}
           </b>
-          <span className="yw-muted" title={`Round ${shown.round}, first to ${sc.target} victory points`}>R{shown.round} · goal {sc.target}</span>
+          <span className="yw-muted" title={`Round ${shown.round} of at most ${ROUND_CAP}. Control ${sc.target} victory points at the end of a round to win.`}>R{shown.round} · goal {sc.target}</span>
           <b style={{ color: SIDES[1].light }}>
             {shown.players[1].vp} {SIDES[1].name} ■{shown.initiative === 1 && <InitToken />}
           </b>
@@ -854,7 +855,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
 
       <div className={`yw-prompt${myTurn ? " yw-prompt-me" : ""}`} style={{ "--side": SIDES[viewer].color } as React.CSSProperties}>
         <ol className="yw-steps" aria-hidden="true">
-          {["Bid", "Orders", "Score"].map((label, i) => (
+          {["Bid", "Orders", "Check"].map((label, i) => (
             <li key={label} className={i === step ? "yw-step-on" : undefined}>{i + 1} {label}</li>
           ))}
         </ol>

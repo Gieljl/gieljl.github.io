@@ -53,7 +53,7 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "How you win",
     focus: "score",
-    text: "Hexes with a ★ are objectives. At the end of every round you score the ★ value of each objective you hold. The first side to 8 victory points wins. The bar at the top shows the score, the round and the goal. The ⚑ flag marks who holds the initiative token.",
+    text: "Hexes with a ★ are objectives. Your Rifles capture one by planting your flag on it. Your victory points are the ★ values of the objectives you control right now: if the enemy captures one back, you lose those points. Control 4 victory points at the end of a round and you win. The bar at the top shows the points, the round and the goal. The ⚑ flag marks who holds the initiative token.",
   },
   {
     title: "The map",
@@ -127,7 +127,7 @@ export const TUTORIAL: TutorialStep[] = [
   },
   {
     title: "The enemy's orders",
-    text: "Your hand is empty, so the Nox give their orders now. Watch the banner above the map: it shows every move and dice roll. When the round is over, both sides score their objectives.",
+    text: "Your hand is empty, so the Nox give their orders now. Watch the banner above the map: it shows every move and dice roll. When the round is over, the game checks who controls enough victory points.",
     when: (g) => g.round >= 2 || g.phase === "over",
   },
   {
@@ -167,7 +167,7 @@ export const TUTORIAL: TutorialStep[] = [
   },
   {
     title: "More orders",
-    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad. Rifles on a ★ objective can Capture it; your flag stays until an enemy squad takes it. A Pathfinder can Fix (remove a Static in your hand from the game and draw a card) or Conceal (give the enemy a Static from their supply). Static is a dead card: it can only be bid (initiative 1) or discarded. The Heavy fires a Barrage of 2 dice or Suppresses with 4. The Marksman shoots 3 dice and may move 1 hex without a path.",
+    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad. Rifles on a ★ objective can Capture it. Your flag stays when your units leave, but enemy Rifles can take the hex back, even while your units stand on it; units may end a move on a hex with enemies. A Pathfinder can Fix (remove a Static in your hand from the game and draw a card) or Conceal (give the enemy a Static from their supply). Static is a dead card: it can only be bid (initiative 1) or discarded. The Heavy fires a Barrage of 2 dice or Suppresses with 4. The Marksman shoots 3 dice and may move 1 hex without a path.",
   },
   {
     title: "Forces, log and replay",

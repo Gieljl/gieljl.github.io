@@ -50,6 +50,7 @@ export interface PlayerState {
   played: Card[];
   reserve: Record<CardType, number>;
   lost: Record<CardType, number>;
+  /** Victory points: the ★ value of the objectives this side controls right now. */
   vp: number;
 }
 
@@ -86,7 +87,8 @@ export type GameEvent =
   | { kind: "move"; side: Side; unit: UnitId; from: number; to: number }
   | { kind: "capture"; side: Side; unit: UnitId; to: number }
   | { kind: "other"; side: Side; text: string }
-  | { kind: "score"; gains: [number, number] };
+  /** End of a round: the victory points each side controls. */
+  | { kind: "score"; held: [number, number] };
 
 export interface LogEntry {
   round: number;
@@ -335,7 +337,7 @@ export function newGame(scenarioId: string, seed: number, options: SetupOptions 
   }
   state.initiative = rand(state) < 0.5 ? 0 : 1;
   if (options.initiative !== undefined) state.initiative = options.initiative;
-  log(state, null, `${sc.name}: first to ${sc.target} victory points wins.`);
+  log(state, null, `${sc.name}: control ${sc.target} victory points at the end of a round to win.`);
   startRound(state);
   return state;
 }
@@ -382,15 +384,18 @@ export function reachable(state: GameState, unit: Unit, steps: number): number[]
     for (const hex of frontier) {
       for (const n of neighbors(sc, hex)) {
         if (seen.has(n) || !TERRAIN[sc.terrain[n]!].passable) continue;
-        if (unitsAt(state, n).some((u) => u.side !== unit.side)) continue;
         if (!free && !onPath(state, unit.side, n)) continue;
         seen.set(n, d);
-        next.push(n);
+        // A unit may end its move on a hex with enemies (to contest it), but not move through it.
+        if (!unitsAt(state, n).some((u) => u.side !== unit.side)) next.push(n);
       }
     }
     frontier = next;
   }
-  return [...seen.keys()].filter((h) => h !== unit.hex && unitsAt(state, h).length < STACK_LIMIT);
+  // The stack limit counts friendly units only.
+  return [...seen.keys()].filter(
+    (h) => h !== unit.hex && unitsAt(state, h).filter((u) => u.side === unit.side).length < STACK_LIMIT,
+  );
 }
 
 export interface Odds {
@@ -723,11 +728,21 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       note(`${who} pushes: ${CARDS[option.back!].name} goes back into the hand.`);
       return;
     }
-    case "capture":
+    case "capture": {
+      const value = sc.objectives[unit!.hex];
+      const before = state.flags[unit!.hex];
       state.flags[unit!.hex] = side;
-      log(state, side, `${who} captures an objective worth ${sc.objectives[unit!.hex]}.`);
+      updateVp(state);
+      log(
+        state,
+        side,
+        `${who} captures an objective worth ${value}` +
+          (before === undefined ? "" : ` from ${SIDES[before].name}, who loses ${value} VP`) +
+          `. ${SIDES[0].name} ${state.players[0].vp} VP, ${SIDES[1].name} ${state.players[1].vp} VP.`,
+      );
       emit(state, { kind: "capture", side, unit: unit!.id, to: unit!.hex });
       return;
+    }
     case "shoot":
     case "suppress": {
       const target = unitOf(state, other(side), action.target!);
@@ -845,6 +860,15 @@ function advance(state: GameState) {
   }
 }
 
+/** Victory points follow control: each side has the ★ value of the objectives it holds. */
+function updateVp(state: GameState) {
+  const sc = scenarioOf(state);
+  const held: [number, number] = [0, 0];
+  for (const [hex, side] of Object.entries(state.flags)) held[side] += sc.objectives[Number(hex)];
+  state.players[0].vp = held[0];
+  state.players[1].vp = held[1];
+}
+
 function endRound(state: GameState) {
   const sc = scenarioOf(state);
   // Cards played this round (bids included) reach the discard pile only now.
@@ -852,17 +876,14 @@ function endRound(state: GameState) {
     p.discard.push(...p.played);
     p.played = [];
   }
-  const gains: [number, number] = [0, 0];
-  for (const [hex, side] of Object.entries(state.flags)) gains[side] += sc.objectives[Number(hex)];
-  state.players[0].vp += gains[0];
-  state.players[1].vp += gains[1];
-  log(state, null, `End of round ${state.round}: ${SIDES[0].name} +${gains[0]}, ${SIDES[1].name} +${gains[1]}.`);
-  emit(state, { kind: "score", gains });
-
+  // No points are scored here: victory points are the objectives a side
+  // controls. A side that still controls the goal at the end of a round wins.
   const [a, b] = [state.players[0].vp, state.players[1].vp];
+  log(state, null, `End of round ${state.round}: ${SIDES[0].name} controls ${a} VP, ${SIDES[1].name} ${b} VP.`);
+  emit(state, { kind: "score", held: [a, b] });
   const leader: Side = a === b ? state.initiative : a > b ? 0 : 1;
   if (a >= sc.target || b >= sc.target) {
-    finish(state, leader, `${SIDES[leader].name} reaches ${Math.max(a, b)} victory points.`);
+    finish(state, leader, `${SIDES[leader].name} holds ${Math.max(a, b)} victory points at the end of the round.`);
     return;
   }
   if (state.round >= ROUND_CAP) {

@@ -96,7 +96,12 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
       }
         break;
       case "capture":
-        out.push({ action: { ...base, act: option.act }, score: 50 + 10 * sc.objectives[unit!.hex] });
+        {
+          // Control is everything: taking a hex from the enemy swings twice its value.
+          const value = sc.objectives[unit!.hex];
+          const steal = state.flags[unit!.hex] !== undefined;
+          out.push({ action: { ...base, act: option.act }, score: 60 + 15 * value + (steal ? 15 * value : 0) });
+        }
         break;
       case "shoot":
       case "suppress":
@@ -117,10 +122,14 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
           let score: number;
           if (kindOf(unit!.id) === "rifles") {
             // Head for objectives the Pathfinder has already opened up.
-            const open = wanted.filter((h) => onPath(state, side, h));
-            const goals = open.length ? open : wanted;
-            score = 8 * (nearest(unit!.hex, goals) - nearest(hex, goals)) + cover;
-            if (hex in sc.objectives && state.flags[hex] !== side) score += 6;
+            // Skip objectives another of our Rifles already stands on.
+            const free = wanted.filter(
+              (h) => !liveUnits(state, side).some((u) => u !== unit && u.hex === h && kindOf(u.id) === "rifles"),
+            );
+            const open = free.filter((h) => onPath(state, side, h));
+            const goals = open.length ? open : free.length ? free : wanted;
+            score = 12 * (nearest(unit!.hex, goals) - nearest(hex, goals)) + cover;
+            if (hex in sc.objectives && state.flags[hex] !== side) score += 10;
           } else {
             const kind = kindOf(unit!.id);
             const ideal = kind === "marksman" ? 5 : kind === "heavy" ? 4 : 2;

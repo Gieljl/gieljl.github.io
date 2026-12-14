@@ -274,7 +274,8 @@ export const ARMOR_BY_KIND: Record<UnitKind, number> = { rifles: 5, pathfinder: 
 export const ARMOR = Object.fromEntries(UNIT_IDS.map((id) => [id, ARMOR_BY_KIND[kindOf(id)]])) as Record<UnitId, number>;
 /** Friendly units may share a hex, up to this many. */
 export const STACK_LIMIT = 3;
-export const ROUND_CAP = 40;
+/** After this round the side controlling the most victory points wins. */
+export const ROUND_CAP = 25;
 
 // ---------------------------------------------------------------- terrain
 
@@ -376,7 +377,7 @@ export const SCENARIOS: Scenario[] = [
     // Each squad starts together on one hex.
     starts: squadStarts([1, 5], [3, 5], [5, 5]),
     spawn: [3, 6],
-    target: 8,
+    target: 4,
   }),
   makeScenario({
     id: "riverline",
@@ -399,7 +400,7 @@ export const SCENARIOS: Scenario[] = [
     ],
     starts: squadStarts([1, 5], [2, 5], [3, 5]),
     spawn: [2, 6],
-    target: 6,
+    target: 3,
   }),
 ];
 
