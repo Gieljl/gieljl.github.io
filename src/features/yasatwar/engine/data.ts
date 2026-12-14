@@ -307,7 +307,7 @@ export interface Scenario {
   rows: number;
   /** One entry per grid cell; null where the map has no hex. */
   terrain: (Terrain | null)[];
-  /** hex index -> victory points per round while held */
+  /** hex index -> victory points for the side that controls it */
   objectives: Record<number, number>;
   /** Starting hex per unit, for side 0 (bottom); -1 for units that start off the board. Side 1 is mirrored. */
   starts: Record<UnitId, number>;
@@ -401,6 +401,12 @@ export const SCENARIOS: Scenario[] = [
     target: 3,
   }),
 ];
+
+/** All victory points on the map: the ★ values of every objective added up. */
+export const totalVp = (sc: Scenario) => Object.values(sc.objectives).reduce((a, b) => a + b, 0);
+
+/** Static cards per side in all: in the starting deck plus the supply. */
+export const STATIC_TOTAL = (START_DECK.static ?? 0) + (START_RESERVE.static ?? 0);
 
 export const getScenario = (id: string): Scenario => SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[0];
 

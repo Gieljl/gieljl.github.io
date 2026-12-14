@@ -6,6 +6,10 @@ import {
   CARD_TYPES,
   ROUND_CAP,
   STACK_LIMIT,
+  START_DECK,
+  START_RESERVE,
+  STATIC_TOTAL,
+  totalVp,
   CardType,
   DIE,
   SCENARIOS,
@@ -149,7 +153,7 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
               {SIDES[side].name} {mine ? "(you)" : "(enemy)"}
             </h3>
             <p className="yw-muted">
-              Controls {p.vp} VP (goal {sc.target})
+              Controls {p.vp} of {totalVp(sc)} VP (goal {sc.target})
               {mine ? ` · deck ${p.deck.length} · discard ${p.discard.length} · played ${p.played.length}` : ` · ${p.hand.length} in hand`}
             </p>
             <table>
@@ -315,6 +319,12 @@ function ReinforceDialog({ game, side, max, pool, onConfirm, onClose }: { game: 
   );
 }
 
+/** "4 of the 6 victory points" for a map. */
+const goalText = (id: string) => {
+  const sc = getScenario(id);
+  return `${sc.target} of the ${totalVp(sc)} victory points`;
+};
+
 function Rules() {
   return (
     <div className="yw-rules">
@@ -327,8 +337,6 @@ function Rules() {
       </ol>
       <h3>Cards and units</h3>
       <p>Your force has three squads, A, B and C, each with Rifles, a Pathfinder and a Heavy, plus one Marksman. A unit card orders the matching token on the map. Only Rifles can capture objectives.</p>
-      <h3>Control</h3>
-      <p>Capturing an objective plants your flag on it: you control it and its ★ value counts as your victory points. The flag stays when your units leave. The enemy can take control by capturing the hex with its own Rifles, even while your units stand on it: the flag changes colour and you lose those points. Units may end a move on a hex with enemy units, but not move through it.</p>
       <ul>
         <li><b>Rifles</b> (initiative 5, 5 cards per squad): Advance 1 hex, Attack with 2 dice, or Capture.</li>
         <li><b>Pathfinder</b> (initiative 6, 4 cards per squad): Dash up to 2 hexes and make paths, Attack with 1 die, Fix (remove 1 Static in your hand from the game and draw 1 card) or Conceal (put 1 Static from the enemy's supply on the enemy's discard pile).</li>
@@ -342,6 +350,9 @@ function Rules() {
         <li><b>Adjutant A, B, C</b> (initiative 7, 1 per squad): Reinforce 2 (cards of its own squad only) or Push: take 1 card of its squad that you played this round (not your bid) back into your hand, to play it again.</li>
       </ul>
       <p>Your starting deck holds the command cards, 1 Rifles and 1 Pathfinder card for squads A and B, and 2 Static. All other unit cards wait in your reserve, ready for Reinforce. Only the Rifles and Pathfinders of squads A and B start on the map, each squad together on one hex; squad C, the Heavies and the Marksman join at your spawn hex ⊕ when you reinforce them (Adjutant C brings in squad C). Tokens keep your side's colour; the coloured ring and letter show the squad: A gold, B coral, C sky blue.</p>
+      <h3>Control</h3>
+      <p>Capturing an objective plants your flag on it: you control it and its ★ value counts as your victory points. The flag stays when your units leave. The enemy can take control by capturing the hex with its own Rifles, even while your units stand on it: the flag changes colour and you lose those points. Units may end a move on a hex with enemy units, but not move through it.</p>
+      <p>Goals: on Crossroads control {goalText("crossroads")}; on River Line control {goalText("riverline")}.</p>
       <h3>Pathfinding</h3>
       <p>Pathfinders move freely; Rifles and Heavies may only enter hexes on your paths, marked with a footprint icon in your colour. The Marksman's Reposition+ does not need a path either, but it does not make one. You start with paths on your start hexes, your spawn hex and every hex next to them; every hex a Pathfinder enters (its route included) joins them for good.</p>
       <h3>Attacks</h3>
@@ -349,7 +360,7 @@ function Rules() {
       <h3>Spawn hex ⊕</h3>
       <p>Each side has a spawn hex at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
       <h3>Pinned and Static</h3>
-      <p>A pinned unit must spend its next card to recover. Each side has a supply of 10 Static cards. Static has no unit and no actions: it clogs your deck when an enemy Pathfinder conceals. You can only bid it (initiative 1) or discard it, or remove it from your hand with a Pathfinder's Fix: it then leaves the game for good.</p>
+      <p>A pinned unit must spend its next card to recover. Each side has {STATIC_TOTAL} Static cards: {START_DECK.static} in the starting deck and {START_RESERVE.static} in the supply. Static has no unit and no actions: it clogs your deck when an enemy Pathfinder conceals. You can only bid it (initiative 1) or discard it, or remove it from your hand with a Pathfinder's Fix: it then leaves the game for good.</p>
       <h3>Terrain</h3>
       <ul>
         {Object.values(TERRAIN).map((t) => (
@@ -418,7 +429,7 @@ function Setup({ onStart, onTutorial, onExit, canResume, onResume }: { onStart: 
             <button key={s.id} className={s.id === scenario ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setScenario(s.id)} aria-pressed={s.id === scenario}>
               <b>{s.name}</b>
               <span>{s.blurb}</span>
-              <span className="yw-muted">Control {s.target} VP at the end of a round</span>
+              <span className="yw-muted">Control {s.target} of {totalVp(s)} VP at the end of a round</span>
             </button>
           ))}
         </div>
@@ -426,7 +437,7 @@ function Setup({ onStart, onTutorial, onExit, canResume, onResume }: { onStart: 
         <div className="yw-choices">
           <button className={mode === "ai" ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setMode("ai")} aria-pressed={mode === "ai"}>
             <b>Computer</b>
-            <span>You command Tide against the Ember AI.</span>
+            <span>You command the {SIDES[0].name} against the {SIDES[1].name}, played by the computer.</span>
           </button>
           <button className={mode === "hotseat" ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setMode("hotseat")} aria-pressed={mode === "hotseat"}>
             <b>Pass and play</b>
@@ -837,7 +848,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           <b style={{ color: SIDES[0].light }}>
             {shown.initiative === 0 && <InitToken />}● {SIDES[0].name} {shown.players[0].vp}
           </b>
-          <span className="yw-muted" title={`Round ${shown.round} of at most ${ROUND_CAP}. Control ${sc.target} victory points at the end of a round to win.`}>R{shown.round} · goal {sc.target}</span>
+          <span className="yw-muted" title={`Round ${shown.round} of at most ${ROUND_CAP}. Control ${sc.target} victory points at the end of a round to win.`}>R{shown.round} · goal {sc.target}/{totalVp(sc)}</span>
           <b style={{ color: SIDES[1].light }}>
             {shown.players[1].vp} {SIDES[1].name} ■{shown.initiative === 1 && <InitToken />}
           </b>
@@ -1018,7 +1029,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       {game.phase === "over" && !overSeen && (
         <Modal title={mode === "ai" ? (game.winner === 0 ? "Victory" : "Defeat") : `${SIDES[game.winner!].name} wins`} onClose={() => setOverSeen(true)}>
           <p>
-            Final score: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {game.players[0].vp}</b> : <b style={{ color: SIDES[1].light }}>{game.players[1].vp} {SIDES[1].name}</b> after {game.round} rounds.
+            Final control: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {game.players[0].vp}</b> : <b style={{ color: SIDES[1].light }}>{game.players[1].vp} {SIDES[1].name}</b> after {game.round} rounds.
           </p>
           <p className="yw-muted">{game.log[game.log.length - 1]?.text}</p>
           <div className="yw-row">

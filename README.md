@@ -105,9 +105,10 @@ App.tsx
 
 ### Bundled Games (Game Switcher)
 
-The game switcher (home page or menu → Switch game) also opens two self-contained local games. Each lives under `src/features/<game>/` with its own context, full-screen UI and pure engine.
+The game switcher (home page or menu → Switch game) also opens three self-contained local games. Each lives under `src/features/<game>/` with its own context, full-screen UI and pure engine.
 
 | Game | Description |
 |---|---|
 | Regicide | Co-op royal slayer (solo mode) |
 | Flip 7 | Press-your-luck, first to 200 |
+| YasatWar | Deck-building skirmish on a hex map: Elites against Nox, control objectives (also at `/yasatwar`, with a tutorial) |

@@ -3,7 +3,7 @@
 // either waits for "Next", for a specific action of the player, or for the
 // game to reach a certain point (for example the enemy finishing its turn).
 
-import { ActionId, CardType, Side } from "./engine/data";
+import { ActionId, CardType, Side, getScenario, totalVp } from "./engine/data";
 import { Action, Card, GameState, newGame } from "./engine/engine";
 
 export interface TutorialStep {
@@ -22,6 +22,8 @@ export interface TutorialStep {
 }
 
 export const TUTORIAL_SCENARIO = "crossroads";
+const tutorialMap = getScenario(TUTORIAL_SCENARIO);
+const goal = `${tutorialMap.target} of the ${totalVp(tutorialMap)} victory points`;
 
 /** The tutorial match: fixed seed, stacked decks so the lesson plays out as written. */
 export const newTutorialGame = (): GameState =>
@@ -53,7 +55,7 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "How you win",
     focus: "score",
-    text: "Hexes with a ★ are objectives. Your Rifles capture one by planting your flag on it. Your victory points are the ★ values of the objectives you control right now: if the enemy captures one back, you lose those points. Control 4 victory points at the end of a round and you win. The bar at the top shows the points, the round and the goal. The ⚑ flag marks who holds the initiative token.",
+    text: `Hexes with a ★ are objectives. Your Rifles capture one by planting your flag on it. Your victory points are the ★ values of the objectives you control right now: if the enemy captures one back, you lose those points. Control ${goal} at the end of a round and you win. The bar at the top shows the points, the round and the goal. The ⚑ flag marks who holds the initiative token.`,
   },
   {
     title: "The map",
@@ -68,7 +70,7 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "Units and their cards",
     focus: "map",
-    text: "The dots under a token show how many cards of that unit are in your deck. Your deck is both your orders and your health: every hit a unit takes removes one of its cards. You start with 1 card per unit; the rest waits in your reserve, for Reinforce. Your deck also holds 2 Static: dead cards with no action.",
+    text: "The dots under a token show how many cards of that unit are in your deck. Your deck is both your orders and your health: every hit a unit takes removes one of its cards. Each unit on the map starts with 1 card; the rest waits in your reserve, for Reinforce. Your deck also holds 2 Static: dead cards with no action.",
   },
   {
     title: "Your hand",
@@ -167,7 +169,7 @@ export const TUTORIAL: TutorialStep[] = [
   },
   {
     title: "More orders",
-    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad. Rifles on a ★ objective can Capture it. Your flag stays when your units leave, but enemy Rifles can take the hex back, even while your units stand on it; units may end a move on a hex with enemies. A Pathfinder can Fix (remove a Static in your hand from the game and draw a card) or Conceal (give the enemy a Static from their supply). Static is a dead card: it can only be bid (initiative 1) or discarded. The Heavy fires a Barrage of 2 dice or Suppresses with 4. The Marksman shoots 3 dice and may move 1 hex without a path.",
+    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad: Adjutant C is how squad C joins the battle. Rifles on a ★ objective can Capture it. Your flag stays when your units leave, but enemy Rifles can take the hex back, even while your units stand on it; units may end a move on a hex with enemies. A Pathfinder can Fix (remove a Static in your hand from the game and draw a card) or Conceal (give the enemy a Static from their supply). Static is a dead card: it can only be bid (initiative 1) or discarded. The Heavy fires a Barrage of 2 dice or Suppresses with 4. The Marksman shoots 3 dice and may move 1 hex without a path.",
   },
   {
     title: "Forces, log and replay",
