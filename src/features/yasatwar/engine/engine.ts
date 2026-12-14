@@ -14,6 +14,7 @@ import {
   CARD_TYPES,
   CardType,
   DIE,
+  cardDef,
   HAND_SIZE,
   HOLD,
   RECOVER,
@@ -214,7 +215,7 @@ function emit(state: GameState, event: GameEvent) {
   state.events.push({ ...event, n: state.eventCount });
 }
 
-const unitName = (side: Side, id: UnitId) => `${SIDES[side].name} ${CARDS[id].name}`;
+const unitName = (side: Side, id: UnitId) => `${SIDES[side].name} ${cardDef(id, side).name}`;
 
 /** The unit an option acts with: the guided unit or the card's own unit. */
 export function actingUnit(state: GameState, side: Side, card: Card, option: Option): Unit | null {
@@ -244,7 +245,7 @@ function scout(state: GameState, side: Side, from: number, to: number) {
   for (const hex of route) if (!state.paths[side].includes(hex)) state.paths[side].push(hex);
 }
 
-/** Move 1 Static from the side's supply to its discard pile (Conceal). Returns false if the supply is empty. */
+/** Move 1 Dread from the side's supply to its discard pile (Conceal). Returns false if the supply is empty. */
 function addStatic(state: GameState, side: Side): boolean {
   const p = state.players[side];
   if (p.reserve.static <= 0) return false;
@@ -404,7 +405,7 @@ export interface Odds {
   chance: number;
   armor: number;
   cover: number;
-  /** Hexes to the target, the target's hex included (fixed at 2 for the Marksman). */
+  /** Hexes to the target, the target's hex included. */
   dist: number;
 }
 
@@ -471,7 +472,7 @@ function unitOptions(state: GameState, side: Side, unit: Unit, specs: ActionSpec
         act: specs[0].id,
         spec: specs[0],
         enabled: false,
-        reason: "This unit is off the board. Reinforce it to bring it back at your spawn hex.",
+        reason: "This unit is off the board. Reinforce it to bring it back at your camp.",
         needs: "none",
       },
     ];
@@ -520,11 +521,11 @@ function unitOptions(state: GameState, side: Side, unit: Unit, specs: ActionSpec
       case "fix":
         return state.players[side].hand.some((c) => c.type === "static")
           ? { key: "fix", act: "fix", spec, enabled: true, needs: "none" }
-          : off("No Static in your hand.");
+          : off("No Dread in your hand.");
       case "conceal":
         return state.players[other(side)].reserve.static > 0
           ? { key: "conceal", act: "conceal", spec, enabled: true, needs: "none" }
-          : off("The enemy's Static supply is empty.");
+          : off("The enemy's Dread supply is empty.");
       default:
         return off("Not available.");
     }
@@ -533,7 +534,7 @@ function unitOptions(state: GameState, side: Side, unit: Unit, specs: ActionSpec
 
 /** Every action the given card offers right now, including disabled ones. */
 export function cardOptions(state: GameState, side: Side, card: Card): Option[] {
-  const def = CARDS[card.type];
+  const def = cardDef(card.type, side);
   const p = state.players[side];
   const hold: Option = { key: "hold", act: "hold", spec: HOLD, enabled: true, needs: "none" };
   if (def.role === "dead") return [hold];
@@ -563,7 +564,7 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
         options.push(
           reinforceable(state, side, pool).length
             ? { key: "reinforce", act: "reinforce", spec, enabled: true, needs: "picks", pool }
-            : off(pool ? `No squad ${def.squad} cards in your reserve.` : "Your reserve is empty.", "picks"),
+            : off(pool ? `No company ${def.squad} cards in your reserve.` : "Your reserve is empty.", "picks"),
         );
         break;
       }
@@ -576,7 +577,8 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
         }
         for (const u of movable) {
           const targets = reachable(state, u, spec.n ?? 1);
-          const guided: ActionSpec = { ...spec, name: `Guide ${CARDS[u.id].name}`, text: `Move ${CARDS[u.id].name} up to 1 hex.` };
+          const who = cardDef(u.id, side).name;
+          const guided: ActionSpec = { ...spec, name: `${spec.name} ${who}`, text: `Move ${who} up to 1 hex.` };
           options.push(
             targets.length
               ? { key: `guide-${u.id}`, act: "guide", mover: u.id, spec: guided, enabled: true, needs: "hex", targets }
@@ -593,7 +595,7 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
           ),
         ];
         if (!types.length) {
-          options.push(off(`Play a squad ${def.squad} card this round first.`));
+          options.push(off(`Play a company ${def.squad} card this round first.`));
           break;
         }
         for (const type of types) {
@@ -601,7 +603,11 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
             key: `push-${type}`,
             act: "push",
             back: type,
-            spec: { ...spec, name: `Push ${CARDS[type].name}`, text: `Take a ${CARDS[type].name} card you played back into your hand, to play it again.` },
+            spec: {
+              ...spec,
+              name: `${spec.name} ${cardDef(type, side).name}`,
+              text: `Take a ${cardDef(type, side).name} card you played back into your hand, to play it again.`,
+            },
             enabled: true,
             needs: "none",
           });
@@ -691,7 +697,7 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
   const side = action.side;
   const p = state.players[side];
   const sc = scenarioOf(state);
-  const def = CARDS[card.type];
+  const def = cardDef(card.type, side);
   const unit = actingUnit(state, side, card, option);
   const spec = option.spec;
   const who = unit && def.role === "unit" ? unitName(side, unit.id) : `${SIDES[side].name} ${def.name}`;
@@ -706,7 +712,7 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       return;
     case "recover":
       unit!.pinned = false;
-      note(`${who} recovers and is no longer pinned.`);
+      note(`${who} regroups and is no longer pinned.`);
       return;
     case "move": {
       const from = unit!.hex;
@@ -718,14 +724,14 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
     case "guide": {
       const from = unit!.hex;
       relocate(state, unit!, action.hex!);
-      log(state, side, `${SIDES[side].name} Captain guides ${CARDS[unit!.id].name} 1 hex.`);
+      log(state, side, `${who}: ${spec.name}, 1 hex.`);
       emit(state, { kind: "move", side, unit: unit!.id, from, to: unit!.hex });
       return;
     }
     case "push": {
       const i = p.played.findIndex((c) => c.type === option.back && !state.bidIds.includes(c.id));
       p.hand.push(...p.played.splice(i, 1));
-      note(`${who} pushes: ${CARDS[option.back!].name} goes back into the hand.`);
+      note(`${who}: ${spec.name}. The card goes back into the hand, to play again.`);
       return;
     }
     case "capture": {
@@ -736,8 +742,8 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       log(
         state,
         side,
-        `${who} captures an objective worth ${value}` +
-          (before === undefined ? "" : ` from ${SIDES[before].name}, who loses ${value} VP`) +
+        `${who}: ${spec.name} on an objective worth ${value}` +
+          (before === undefined ? "" : `, taken from ${SIDES[before].name}, who loses ${value} VP`) +
           `. ${SIDES[0].name} ${state.players[0].vp} VP, ${SIDES[1].name} ${state.players[1].vp} VP.`,
       );
       emit(state, { kind: "capture", side, unit: unit!.id, to: unit!.hex });
@@ -766,7 +772,7 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       log(
         state,
         side,
-        `${who} ${action.act === "suppress" ? "suppresses" : "fires at"} ${unitName(target.side, target.id)} [${rolls.join(", ")}] needing ${odds.need}+ (0 always hits) and ${outcome}.`,
+        `${who}: ${spec.name} at ${unitName(target.side, target.id)} [${rolls.join(", ")}] needing ${odds.need}+ (0 always hits), ${outcome}.`,
       );
       emit(state, {
         kind: "attack",
@@ -784,20 +790,20 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
     }
     case "fix": {
       const i = p.hand.findIndex((c) => c.type === "static");
-      // The Static leaves the game for good: it does not return to the supply.
+      // The Dread leaves the game for good: it does not return to the supply.
       p.hand.splice(i, 1);
       p.lost.static += 1;
       const n = draw(state, side, spec.n ?? 1);
-      note(`${who} fixes comms: a Static is removed from the game${n ? " and 1 card is drawn" : ""}.`);
+      note(`${who}: ${spec.name}. A Dread card leaves the game${n ? " and 1 card is drawn" : ""}.`);
       return;
     }
     case "conceal":
       addStatic(state, other(side));
-      note(`${who} conceals: ${SIDES[other(side)].name} gets a Static card on the discard pile.`);
+      note(`${who}: ${spec.name}. ${SIDES[other(side)].name} gets a Dread card on the discard pile.`);
       return;
     case "rally": {
       const n = draw(state, side, spec.n ?? 1);
-      note(`${who} rallies: ${SIDES[side].name} draws ${n} card${n === 1 ? "" : "s"}.`);
+      note(`${who}: ${spec.name}. ${SIDES[side].name} draws ${n} card${n === 1 ? "" : "s"}.`);
       return;
     }
     case "reinforce": {
@@ -813,13 +819,13 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
           if (back.hex < 0) {
             back.hex = spawnHex(state, side);
             back.pinned = false;
-            returned.push(CARDS[type].name);
+            returned.push(cardDef(type, side).name);
           }
         }
       }
       note(
-        `${who} reinforces: ${picks.map((t) => CARDS[t].name).join(", ")} added to the discard pile.` +
-          (returned.length ? ` ${returned.join(" and ")} ${returned.length > 1 ? "return" : "returns"} at the spawn hex.` : ""),
+        `${who}: ${spec.name}. ${picks.map((t) => cardDef(t, side).name).join(", ")} added to the discard pile.` +
+          (returned.length ? ` ${returned.join(" and ")} ${returned.length > 1 ? "return" : "returns"} to the camp.` : ""),
       );
       return;
     }

@@ -1,4 +1,4 @@
-import { CARDS, SCENARIOS, Side, distance, getScenario, mirrorHex, neighbors } from "./data";
+import { CARDS, CARD_TYPES, SCENARIOS, Side, cardDef, distance, getScenario, mirrorHex, neighbors } from "./data";
 import { aiAction } from "./ai";
 import { newTutorialGame } from "../tutorial";
 import { GameState, applyAction, attackOdds, cardOptions, isHit, newGame, reachable, spawnHex, strength, unitOf, viewFor } from "./engine";
@@ -380,5 +380,39 @@ describe("yasatwar engine", () => {
     s = applyAction(s, { t: "play", side: 0, cardId: 7700, act: "hold" });
     expect(s.phase).toBe("over");
     expect(s.winner).toBe(1);
+  });
+});
+
+describe("yasatwar faction themes", () => {
+  it("gives both sides the same rules under their own names", () => {
+    for (const type of CARD_TYPES) {
+      const [a, b] = [cardDef(type, 0), cardDef(type, 1)];
+      for (const def of [a, b]) {
+        expect(def.initiative).toBe(CARDS[type].initiative);
+        expect(def.role).toBe(CARDS[type].role);
+        expect(def.kind).toBe(CARDS[type].kind);
+        expect(def.squad).toBe(CARDS[type].squad);
+        expect(def.actions.map(({ id, n, dice, text }) => ({ id, n, dice, text }))).toEqual(
+          CARDS[type].actions.map(({ id, n, dice, text }) => ({ id, n, dice, text })),
+        );
+        // Every action has a faction name.
+        for (const spec of def.actions) expect(spec.name).not.toBe(CARDS[type].actions.find((x) => x.id === spec.id)!.name);
+      }
+      if (type !== "static") expect(a.name).not.toBe(b.name);
+    }
+  });
+
+  it("names cards after the faction in options and logs", () => {
+    let s = newGame("crossroads", 5, { initiative: 0, stacks: [["riflesA", "pathA", "captain", "adjutantA"], ["riflesA", "pathA", "static", "static"]] });
+    expect(cardOptions(s, 0, s.players[0].hand[0]).map((o) => o.spec.name)).toContain("March");
+    expect(cardOptions(s, 1, s.players[1].hand[0]).map((o) => o.spec.name)).toContain("Hack");
+    s = applyAction(s, { t: "bid", side: 0, cardId: s.players[0].hand[2].id });
+    s = applyAction(s, { t: "bid", side: 1, cardId: s.players[1].hand[2].id });
+    const card = s.players[0].hand.find((c) => c.type === "pathA")!;
+    const move = cardOptions(s, 0, card).find((o) => o.act === "move")!;
+    s = applyAction(s, { t: "play", side: 0, cardId: card.id, act: "move", hex: move.targets![0] });
+    expect(s.log[s.log.length - 1].text).toContain("Alliance Rangers A moves");
+    const push = cardOptions(s, 0, s.players[0].hand.find((c) => c.type === "adjutantA")!).find((o) => o.act === "push")!;
+    expect(push.spec.name).toBe("Inspire Rangers A");
   });
 });

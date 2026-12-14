@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CARDS, SIDES, SQUAD_COLORS, Scenario, Side, TERRAIN, colOf, mirrorHex, rowOf } from "./engine/data";
+import { CARDS, SIDES, SQUAD_COLORS, Scenario, Side, TERRAIN, cardDef, colOf, mirrorHex, rowOf } from "./engine/data";
 import { GameState, Unit, strength } from "./engine/engine";
 import { GlyphShape, PathMark } from "./Glyph";
 
@@ -256,7 +256,7 @@ export function MapView(props: MapProps) {
                 {owner !== undefined && (
                   // The flag stays on the hex after the units leave: it shows who controls it.
                   <g pointerEvents="none">
-                    <title>{`${SIDES[owner].name} flag: controls this objective`}</title>
+                    <title>{`${SIDES[owner].name} banner: controls this objective`}</title>
                     <path d={`M${x - 27} ${y + 6}V${y - 15}`} stroke="#10130f" strokeWidth="2.2" strokeLinecap="round" />
                     <path d={`M${x - 26} ${y - 15}h11l-3 4.5l3 4.5h-11z`} fill={SIDES[owner].color} stroke="#10130f" strokeWidth="1.2" strokeLinejoin="round" />
                   </g>
@@ -276,8 +276,9 @@ export function MapView(props: MapProps) {
                       key={side}
                       x={x + 21}
                       y={y + (side === 0 ? 12 : -12)}
+                      side={side}
                       color={SIDES[side].color}
-                      title={`${SIDES[side].name} path: scouted by their Pathfinder`}
+                      title={`${SIDES[side].name} path: opened by their scouts`}
                     />
                   ))}
                 {isTarget && (
@@ -299,10 +300,12 @@ export function MapView(props: MapProps) {
               <g key={`spawn-${side}`} pointerEvents="none">
                 <polygon points={hexPoints(x, y, S - 7)} fill="none" stroke={SIDES[side].color} strokeWidth="3" strokeDasharray="2 5" strokeLinecap="round" />
                 <g transform={`translate(${x - 21} ${y + 12}) scale(0.8)`}>
-                  <title>{`${SIDES[side].name} spawn hex`}</title>
+                  <title>{`${SIDES[side].name} camp: reinforced units return here`}</title>
                   <circle r="9" fill={SIDES[side].color} stroke="#10130f" strokeWidth="1.5" />
-                  <circle r="4.5" fill="none" stroke="#fff" strokeWidth="1.8" />
-                  <path d="M0 -7.5V7.5M-7.5 0H7.5" stroke="#fff" strokeWidth="1.8" />
+                  {/* A tent: the camp where reinforced units return. */}
+                  <path d="M-6 5L0 -5.5L6 5Z" fill="#fff" />
+                  <path d="M-2 5L0 0.5L2 5Z" fill={SIDES[side].dark} />
+                  <path d="M0 -5.5V-7.5" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" />
                 </g>
               </g>
             );
@@ -344,7 +347,7 @@ export function MapView(props: MapProps) {
                 >
                   {u.pinned && <circle r="24" fill="none" stroke="#111" strokeWidth="5" strokeDasharray="5 5" />}
                   {u.pinned && <circle r="24" fill="none" stroke="#ffd84a" strokeWidth="3" strokeDasharray="5 5" />}
-                  {/* Side colour fills the token; the squad colour rings it (dark outline outside). */}
+                  {/* Side colour fills the token; the company colour rings it (dark outline outside). */}
                   {u.side === 0 ? (
                     <>
                       <circle r="20" fill="#10130f" />
@@ -352,12 +355,12 @@ export function MapView(props: MapProps) {
                     </>
                   ) : (
                     <>
-                      <rect x="-19.5" y="-19.5" width="39" height="39" rx="7" fill="#10130f" />
-                      <rect x="-17" y="-17" width="34" height="34" rx="5" fill={side.color} stroke={squad ? SQUAD_COLORS[squad] : "#10130f"} strokeWidth={squad ? 3.5 : 2.5} />
+                      <rect x="-19.5" y="-19.5" width="39" height="39" rx="4" fill="#10130f" />
+                      <rect x="-17" y="-17" width="34" height="34" rx="2.5" fill={side.color} stroke={squad ? SQUAD_COLORS[squad] : "#10130f"} strokeWidth={squad ? 3.5 : 2.5} />
                     </>
                   )}
                   <g transform="translate(-13 -15) scale(1.08)" color="#fff">
-                    <GlyphShape type={u.id} tagColor={squad ? SQUAD_COLORS[squad] : undefined} />
+                    <GlyphShape type={u.id} side={u.side} tagColor={squad ? SQUAD_COLORS[squad] : undefined} />
                   </g>
                   <rect x={-pillW / 2} y="13" width={pillW} height="10" rx="5" fill="#10130f" />
                   {Array.from({ length: n }, (_, i) => (
@@ -371,7 +374,7 @@ export function MapView(props: MapProps) {
                       </text>
                     </g>
                   )}
-                  <title>{`${side.name} ${CARDS[u.id].name}`}</title>
+                  <title>{`${side.name} ${cardDef(u.id, u.side).name}`}</title>
                 </g>
               );
             })}

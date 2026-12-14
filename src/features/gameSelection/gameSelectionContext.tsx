@@ -43,7 +43,7 @@ export const GAMES: Record<ActiveGame, GameDefinition> = {
     label: "YasatWar",
     darkColor: "#e9c46a",
     lightColor: "#8a6a12",
-    tagline: "Deck-building skirmish on a hex map.",
+    tagline: "Elves and Men against the Shadow: a deck-building battle.",
   },
 };
 

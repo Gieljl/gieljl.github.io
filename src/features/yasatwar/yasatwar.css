@@ -1,12 +1,14 @@
-/* YasatWar: field-map look: dark chrome, muted paper tiles, bold tokens. */
+/* YasatWar: an old map of a fantasy realm: dark leather chrome, parchment
+   tiles, gold accents, serif headings and bold faction tokens. */
 .yw-root {
-  --bg: #171a16;
-  --panel: #23281f;
-  --panel2: #2e3429;
-  --line: #454c3c;
-  --text: #f3f0e4;
-  --muted: #b9b7a5;
-  --accent: #e9c46a;
+  --bg: #16120d;
+  --panel: #241c14;
+  --panel2: #30261b;
+  --line: #54442f;
+  --text: #f2e8cf;
+  --muted: #c3b493;
+  --accent: #d9ae4f;
+  --serif: "Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", "P052", Georgia, serif;
   position: fixed;
   inset: 0;
   z-index: 1300;
@@ -41,6 +43,24 @@
 .yw-muted {
   color: var(--muted);
   font-weight: 400;
+}
+/* Serif lettering for names and headings, like an old chronicle. */
+.yw-root h1,
+.yw-root h2,
+.yw-root h3,
+.yw-card-name,
+.yw-prompt p,
+.yw-score b,
+.yw-tagline,
+.yw-choice b {
+  font-family: var(--serif);
+  letter-spacing: 0.01em;
+}
+.yw-tagline {
+  margin: 2px 0 8px !important;
+  color: var(--accent);
+  font-style: italic;
+  font-size: 17px;
 }
 
 /* ---------- layout */
@@ -143,7 +163,7 @@
   align-items: center;
   gap: 12px;
   padding: 6px 10px;
-  background: #1d211a;
+  background: #1e1812;
   border-bottom: 3px solid var(--line);
 }
 .yw-prompt-me {
@@ -174,7 +194,7 @@
 .yw-steps .yw-step-on {
   background: var(--text);
   border-color: var(--text);
-  color: #171a16;
+  color: #16120d;
   font-weight: 700;
 }
 
@@ -182,7 +202,7 @@
   grid-area: main;
   position: relative;
   min-height: 0;
-  background: #101310;
+  background: #0f0c08;
 }
 .yw-map,
 .yw-map svg {
@@ -207,7 +227,7 @@
   height: 42px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: #23281fee;
+  background: #241c14ee;
   font-size: 22px;
   line-height: 1;
 }
@@ -224,20 +244,20 @@
   stroke-width: 1;
 }
 .yw-t-plains {
-  fill: #ddd6b4;
+  fill: #e4d5ab;
 }
 .yw-t-woods {
-  fill: #a9bd8c;
+  fill: #a8b582;
 }
 .yw-t-ridge {
-  fill: #d0b78b;
+  fill: #d2b07a;
 }
 .yw-t-ruins {
-  fill: #c2bdb1;
+  fill: #c1b6a0;
 }
 .yw-t-water,
 .yw-t-bridge {
-  fill: #9cc3d8;
+  fill: #8fb3c2;
 }
 .yw-art {
   opacity: 0.45;
@@ -317,7 +337,7 @@
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #1d211af2;
+  background: #1e1812f2;
   box-shadow: 0 6px 20px #0008;
   text-align: center;
   pointer-events: none;
@@ -355,7 +375,7 @@
   padding: 2px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: #23281fee;
+  background: #241c14ee;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.1;
@@ -395,7 +415,7 @@
 }
 .yw-unit-pick button[aria-pressed="true"] {
   border-color: var(--accent);
-  background: #3a3f2c;
+  background: #3d3122;
 }
 .yw-dice {
   display: inline-flex;
@@ -410,8 +430,8 @@
   height: 38px;
   padding-bottom: 3px;
   clip-path: polygon(50% 0, 100% 42%, 50% 100%, 0 42%);
-  background: #8f8c7c;
-  color: #171a16;
+  background: #9c8f74;
+  color: #16120d;
   font-style: normal;
   font-size: 15px;
   font-weight: 800;
@@ -454,7 +474,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #1d211af2;
+  background: #1e1812f2;
   font-size: 14px;
 }
 .yw-inspect .yw-icon {
@@ -507,15 +527,15 @@
   padding: 26px 4px 6px;
   border: 2px solid var(--side);
   border-radius: 10px;
-  background: #f3f0e4;
+  background: #f1e6c8;
   color: #1b1a12 !important;
   transition: transform 0.12s;
 }
 .yw-role-command {
-  background: #f1e2b3;
+  background: #e8d29c;
 }
 .yw-role-dead {
-  background: #b9b7a5;
+  background: #a99f8a;
   border-style: dashed;
 }
 .yw-card-sel {
@@ -616,7 +636,7 @@
   text-align: left;
   border: 1px solid var(--accent);
   border-radius: 8px;
-  background: #3a3f2c;
+  background: #3d3122;
 }
 .yw-opt b {
   font-size: 16px;
@@ -762,7 +782,7 @@
   background: #000a;
 }
 .yw-handover {
-  background: #101310;
+  background: #0f0c08;
 }
 .yw-modal {
   width: min(420px, 100%);
@@ -822,7 +842,7 @@
 }
 .yw-pick-on {
   border-color: var(--accent);
-  background: #3a3f2c;
+  background: #3d3122;
 }
 .yw-pick-text {
   flex: 1;
@@ -896,7 +916,7 @@
 }
 .yw-choice-on {
   border-color: var(--accent);
-  background: #3a3f2c;
+  background: #3d3122;
 }
 .yw-choice:disabled {
   opacity: 0.55;
@@ -997,7 +1017,7 @@
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
   border-left: 4px solid var(--accent);
-  background: #2f2a1a;
+  background: #33281a;
   max-height: 34vh;
   overflow-y: auto;
 }

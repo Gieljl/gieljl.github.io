@@ -1,19 +1,25 @@
-// YasatWar: static game data: card definitions, terrain, scenarios and
-// hex-grid maths. Everything here is plain data so the same module can be
-// shared by the browser and (later) an online game server.
+// YasatWar: static game data: card definitions, the two factions' themes,
+// terrain, scenarios and hex-grid maths. Everything here is plain data so the
+// same module can be shared by the browser and (later) an online game server.
 
 export type Side = 0 | 1;
 export const other = (s: Side): Side => (s === 0 ? 1 : 0);
 
+/**
+ * The two factions. Both play by exactly the same rules; only names and looks
+ * differ. Side 0 (bottom of the map, the player against the computer) is the
+ * Alliance of Elves and Men, side 1 the armies of the Shadow.
+ */
 export const SIDES = [
-  { name: "Elites", color: "#1f9e8f", dark: "#0f5a52", light: "#7df3e1" },
-  { name: "Nox", color: "#7a55d6", dark: "#3d2787", light: "#cdbcff" },
+  { name: "Alliance", full: "Alliance of Elves and Men", color: "#3d6fb6", dark: "#1d3a66", light: "#a9cbff" },
+  { name: "Shadow", full: "Armies of the Shadow", color: "#b0382c", dark: "#5c1711", light: "#ffb2a3" },
 ] as const;
 
 export type Squad = "A" | "B" | "C";
 export const SQUADS: Squad[] = ["A", "B", "C"];
-/** Squad accent colours: a ring and letter on each token, on top of the side's own colour. */
-export const SQUAD_COLORS: Record<Squad, string> = { A: "#f2c14e", B: "#ff7a66", C: "#7cc8ff" };
+/** Company accent colours: a ring and letter on each token, on top of the side's own colour. */
+export const SQUAD_COLORS: Record<Squad, string> = { A: "#f2c14e", B: "#e8e8e8", C: "#8fdc6a" };
+export const SQUAD_COLOR_NAMES: Record<Squad, string> = { A: "gold", B: "silver", C: "green" };
 export type UnitKind = "rifles" | "pathfinder" | "heavy" | "marksman";
 
 export type UnitId =
@@ -89,11 +95,15 @@ export interface CardDef {
   actions: ActionSpec[];
 }
 
-const KIND_NAME: Record<UnitKind, string> = {
-  rifles: "Rifles",
-  pathfinder: "Pathfinder",
-  heavy: "Heavy",
-  marksman: "Marksman",
+/**
+ * Neutral role names. The cards each side actually sees come from its theme
+ * (see `cardDef`); these base definitions hold the rules both sides share.
+ */
+export const KIND_NAME: Record<UnitKind, string> = {
+  rifles: "Infantry",
+  pathfinder: "Scouts",
+  heavy: "Archers",
+  marksman: "Hero",
 };
 
 const squadUnit = (kind: Exclude<UnitKind, "marksman">, squad: Squad): CardDef => {
@@ -105,11 +115,11 @@ const squadUnit = (kind: Exclude<UnitKind, "marksman">, squad: Squad): CardDef =
         type: `rifles${squad}`,
         short: `R${squad}`,
         initiative: 5,
-        blurb: `Line squad ${squad}. The only unit that can capture objectives.`,
+        blurb: `Infantry of company ${squad}. The only unit that can capture objectives.`,
         actions: [
           { id: "move", name: "Advance", n: 1, text: "Move 1 hex along your paths." },
           { id: "shoot", name: "Attack", dice: 2, text: "Attack any enemy unit with 2 d10." },
-          { id: "capture", name: "Capture", text: "Plant your flag on the objective this squad stands on." },
+          { id: "capture", name: "Capture", text: "Raise your banner on the objective this company stands on." },
         ],
       };
     case "pathfinder":
@@ -118,12 +128,12 @@ const squadUnit = (kind: Exclude<UnitKind, "marksman">, squad: Squad): CardDef =
         type: `path${squad}`,
         short: `P${squad}`,
         initiative: 6,
-        blurb: `Scout of squad ${squad}. Opens paths for the other units and clogs the enemy deck with Static.`,
+        blurb: `Scouts of company ${squad}. They open paths for the other units and fill the enemy deck with Dread.`,
         actions: [
-          { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes, anywhere. Every hex it enters becomes a path for your other units." },
+          { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes, anywhere. Every hex they enter becomes a path for your other units." },
           { id: "shoot", name: "Attack", dice: 1, text: "Attack any enemy unit with 1 d10." },
-          { id: "fix", name: "Fix", n: 1, text: "Remove 1 Static in your hand from the game and draw 1 card." },
-          { id: "conceal", name: "Conceal", n: 1, text: "Put 1 Static from the enemy's supply on the enemy's discard pile." },
+          { id: "fix", name: "Fix", n: 1, text: "Remove 1 Dread in your hand from the game and draw 1 card." },
+          { id: "conceal", name: "Conceal", n: 1, text: "Put 1 Dread from the enemy's supply on the enemy's discard pile." },
         ],
       };
     case "heavy":
@@ -132,7 +142,7 @@ const squadUnit = (kind: Exclude<UnitKind, "marksman">, squad: Squad): CardDef =
         type: `heavy${squad}`,
         short: `H${squad}`,
         initiative: 3,
-        blurb: `Fire support of squad ${squad}. Pins enemies in place.`,
+        blurb: `Archers of company ${squad}. They pin enemies in place.`,
         actions: [
           { id: "move", name: "Reposition", n: 1, text: "Move 1 hex along your paths." },
           { id: "shoot", name: "Barrage", dice: 2, text: "Attack any enemy unit with 2 d10." },
@@ -144,23 +154,23 @@ const squadUnit = (kind: Exclude<UnitKind, "marksman">, squad: Squad): CardDef =
 
 const adjutant = (squad: Squad): CardDef => ({
   type: `adjutant${squad}`,
-  name: `Adjutant ${squad}`,
-  short: `A${squad}`,
+  name: `Lieutenant ${squad}`,
+  short: `L${squad}`,
   initiative: 7,
   role: "command",
   squad,
-  blurb: `Command card of squad ${squad}. No token on the map.`,
+  blurb: `Command card of company ${squad}. No token on the map.`,
   actions: [
-    { id: "reinforce", name: "Reinforce", n: 2, text: `Add up to 2 squad ${squad} cards from your reserve to your discard pile.` },
-    { id: "push", name: "Push", n: 1, text: `Take 1 squad ${squad} card you played this round back into your hand, to play it again.` },
+    { id: "reinforce", name: "Reinforce", n: 2, text: `Add up to 2 company ${squad} cards from your reserve to your discard pile.` },
+    { id: "push", name: "Push", n: 1, text: `Take 1 company ${squad} card you played this round back into your hand, to play it again.` },
   ],
 });
 
 export const CARDS: Record<CardType, CardDef> = {
   major: {
     type: "major",
-    name: "Major",
-    short: "MJ",
+    name: "Ruler",
+    short: "RU",
     initiative: 9,
     role: "command",
     blurb: "Senior command card. Only one in the deck. No token on the map.",
@@ -195,12 +205,12 @@ export const CARDS: Record<CardType, CardDef> = {
   heavyC: squadUnit("heavy", "C"),
   marksman: {
     type: "marksman",
-    name: "Marksman",
-    short: "MK",
+    name: "Hero",
+    short: "HE",
     initiative: 4,
     role: "unit",
     kind: "marksman",
-    blurb: "Sharpshooter. Not part of a squad. Moves like a Pathfinder, without needing a path.",
+    blurb: "A lone hero. Not part of a company. Moves without needing a path.",
     actions: [
       { id: "move", name: "Reposition+", n: 1, text: "Move 1 hex, also where you have no path yet." },
       { id: "shoot", name: "Attack", dice: 3, text: "Attack any enemy unit with 3 d10." },
@@ -208,11 +218,11 @@ export const CARDS: Record<CardType, CardDef> = {
   },
   static: {
     type: "static",
-    name: "Static",
+    name: "Dread",
     short: "~",
     initiative: 1,
     role: "dead",
-    blurb: "No unit and no actions. It clogs your deck when an enemy Pathfinder conceals. It can only be bid (initiative 1) or discarded; a Pathfinder's Fix removes it from the game.",
+    blurb: "Fear and doubt. No unit and no actions. It clogs your deck when enemy scouts sow it. It can only be bid (initiative 1) or discarded; your own scouts can remove it from the game.",
     actions: [],
   },
 };
@@ -223,16 +233,140 @@ export const squadTypes = (squad: Squad): UnitId[] => UNIT_IDS.filter((id) => CA
 /** Units that may move where their side has no path yet. */
 export const movesFreely = (id: UnitId) => kindOf(id) === "pathfinder" || kindOf(id) === "marksman";
 
+// ---------------------------------------------------------------- themes
+// Each faction names its own cards and actions. Only names and blurbs change:
+// every number, rule and action id is the shared base definition above.
+
+type Look = "major" | "captain" | "adjutant" | "static" | UnitKind;
+interface Flavour {
+  name: string;
+  blurb: (squad?: Squad) => string;
+  acts: Partial<Record<ActionId, string>>;
+}
+
+const THEMES: Record<Side, Record<Look, Flavour>> = {
+  0: {
+    rifles: {
+      name: "Spearmen",
+      blurb: (q) => `Men of company ${q}: a wall of spears and shields. The only unit that can capture objectives.`,
+      acts: { move: "March", shoot: "Strike", capture: "Raise Banner" },
+    },
+    pathfinder: {
+      name: "Rangers",
+      blurb: (q) => `Rangers of company ${q}, at home in the wild. They open paths for the other units and spread Dread among the enemy.`,
+      acts: { move: "Range Ahead", shoot: "Ambush", fix: "Kindle Hope", conceal: "Harry" },
+    },
+    heavy: {
+      name: "Elf Archers",
+      blurb: (q) => `Elven bowmen of company ${q}. Their arrow storms pin enemies in place.`,
+      acts: { move: "Shift", shoot: "Volley", suppress: "Arrow Storm" },
+    },
+    marksman: {
+      name: "Wizard",
+      blurb: () => "A grey-cloaked wizard. Not part of a company. Walks where he will, without needing a path.",
+      acts: { move: "Wander", shoot: "Lightning" },
+    },
+    major: {
+      name: "King",
+      blurb: () => "The King of Men. Only one in the deck. No token on the map.",
+      acts: { reinforce: "Call the Banners", rally: "Sound the Horns" },
+    },
+    captain: {
+      name: "Marshal",
+      blurb: () => "Marshal of the host. Only one in the deck. No token on the map.",
+      acts: { reinforce: "Muster", guide: "Lead" },
+    },
+    adjutant: {
+      name: "Herald",
+      blurb: (q) => `Herald of company ${q}. No token on the map.`,
+      acts: { reinforce: "Summon", push: "Inspire" },
+    },
+    static: {
+      name: "Dread",
+      blurb: () =>
+        "Fear and doubt. No unit and no actions. It clogs your deck when enemy Warg Riders Spread Fear. You can only bid it (initiative 1) or discard it; your Rangers' Kindle Hope removes it from the game.",
+      acts: {},
+    },
+  },
+  1: {
+    rifles: {
+      name: "Orc Warband",
+      blurb: (q) => `Orcs of company ${q}: many, cruel and hungry. The only unit that can capture objectives.`,
+      acts: { move: "March", shoot: "Hack", capture: "Raise Banner" },
+    },
+    pathfinder: {
+      name: "Warg Riders",
+      blurb: (q) => `Wolf riders of company ${q}. They open paths for the other units and spread Dread among the enemy.`,
+      acts: { move: "Prowl", shoot: "Bite", fix: "Shake Off", conceal: "Spread Fear" },
+    },
+    heavy: {
+      name: "Great Orcs",
+      blurb: (q) => `Great orcs of company ${q}, bred for war and armed with crossbows. Their hail of bolts pins enemies in place.`,
+      acts: { move: "Shift", shoot: "Crossbows", suppress: "Hail of Bolts" },
+    },
+    marksman: {
+      name: "Wraith",
+      blurb: () => "A shadow in a black cloak. Not part of a company. Glides where it will, without needing a path.",
+      acts: { move: "Glide", shoot: "Shriek" },
+    },
+    major: {
+      name: "Dark Lord",
+      blurb: () => "The Dark Lord himself. Only one in the deck. No token on the map.",
+      acts: { reinforce: "Summon the Hordes", rally: "War Drums" },
+    },
+    captain: {
+      name: "Warlord",
+      blurb: () => "The Warlord of the armies. Only one in the deck. No token on the map.",
+      acts: { reinforce: "Muster", guide: "Drive" },
+    },
+    adjutant: {
+      name: "Taskmaster",
+      blurb: (q) => `Taskmaster of company ${q}. No token on the map.`,
+      acts: { reinforce: "Summon", push: "Whip" },
+    },
+    static: {
+      name: "Dread",
+      blurb: () =>
+        "Fear and doubt. No unit and no actions. It clogs your deck when enemy Rangers Harry you. You can only bid it (initiative 1) or discard it; your Warg Riders' Shake Off removes it from the game.",
+      acts: {},
+    },
+  },
+};
+
+const lookOf = (def: CardDef): Look => def.kind ?? (def.type.startsWith("adjutant") ? "adjutant" : (def.type as Look));
+
+function themed(side: Side, def: CardDef): CardDef {
+  const t = THEMES[side][lookOf(def)];
+  return {
+    ...def,
+    name: def.squad ? `${t.name} ${def.squad}` : t.name,
+    blurb: t.blurb(def.squad),
+    actions: def.actions.map((a) => ({ ...a, name: t.acts[a.id] ?? a.name })),
+  };
+}
+
+const CARD_DEFS = ([0, 1] as Side[]).map(
+  (side) => Object.fromEntries(CARD_TYPES.map((type) => [type, themed(side, CARDS[type])])) as Record<CardType, CardDef>,
+);
+
+/** A card as one side sees it: that faction's names, the shared rules. */
+export const cardDef = (type: CardType, side: Side): CardDef => CARD_DEFS[side][type];
+/** The faction name of a unit kind or command card, without company letter ("Spearmen", "King"). */
+export const lookName = (look: Look, side: Side) => THEMES[side][look].name;
+/** A faction's name for one action of a card type, e.g. the Rangers' "Kindle Hope". */
+export const actName = (type: CardType, act: ActionId, side: Side) =>
+  cardDef(type, side).actions.find((a) => a.id === act)?.name ?? act;
+
 export const HOLD: ActionSpec = { id: "hold", name: "Discard", text: "Discard this card without effect." };
 export const RECOVER: ActionSpec = {
   id: "recover",
-  name: "Recover",
+  name: "Regroup",
   text: "This unit is pinned. Spend the card to remove the pin.",
 };
 
 /**
- * Starting deck per side: the command cards, 1 Rifles and 1 Pathfinder card
- * for squads A and B, and 2 Static. Squad C, the Heavies and the Marksman
+ * Starting deck per side: the command cards, 1 infantry and 1 scouts card
+ * for companies A and B, and 2 Dread. Company C, the archers and the hero
  * start with no cards: they begin off the board and join through Reinforce.
  */
 export const START_DECK: Partial<Record<CardType, number>> = {
@@ -249,7 +383,7 @@ export const START_DECK: Partial<Record<CardType, number>> = {
 };
 
 /**
- * Reinforcements per side, plus the Static supply: 10 Static in all, 2 of
+ * Reinforcements per side, plus the Dread supply: 10 Dread in all, 2 of
  * them already in the starting deck. Command cards have no reserve.
  */
 export const START_RESERVE: Partial<Record<CardType, number>> = {
@@ -282,12 +416,12 @@ export const ROUND_CAP = 25;
 export type Terrain = "plains" | "woods" | "ridge" | "ruins" | "water" | "bridge";
 
 export const TERRAIN: Record<Terrain, { name: string; cover: number; passable: boolean; note: string }> = {
-  plains: { name: "Open ground", cover: 0, passable: true, note: "No cover." },
-  woods: { name: "Woods", cover: 1, passable: true, note: "Cover +1." },
-  ridge: { name: "Ridge", cover: 1, passable: true, note: "Cover +1." },
-  ruins: { name: "Ruins", cover: 2, passable: true, note: "Cover +2." },
-  water: { name: "Water", cover: 0, passable: false, note: "Impassable. Units can shoot across." },
-  bridge: { name: "Bridge", cover: 0, passable: true, note: "The way across the water. No cover." },
+  plains: { name: "Fields", cover: 0, passable: true, note: "No cover." },
+  woods: { name: "Forest", cover: 1, passable: true, note: "Cover +1." },
+  ridge: { name: "Hills", cover: 1, passable: true, note: "Cover +1." },
+  ruins: { name: "Ruins", cover: 2, passable: true, note: "Old stone walls. Cover +2." },
+  water: { name: "Deep water", cover: 0, passable: false, note: "Impassable. Units can attack across." },
+  bridge: { name: "Bridge", cover: 0, passable: true, note: "An old stone bridge, the way across the water. No cover." },
 };
 
 const TERRAIN_CHARS: Record<string, Terrain> = {
@@ -318,9 +452,9 @@ export interface Scenario {
 
 type Cell = [col: number, row: number];
 /**
- * Start cells: the Rifles and Pathfinder of squads A and B each share one
- * hex. Units with no card in the starting deck (squad C, Heavies, Marksman)
- * start off the board and are left out.
+ * Start cells: the infantry and scouts of companies A and B each share one
+ * hex. Units with no card in the starting deck (company C, the archers and
+ * the hero) start off the board and are left out.
  */
 function squadStarts(a: Cell, b: Cell): Partial<Record<UnitId, Cell>> {
   const at: Partial<Record<Squad, Cell>> = { A: a, B: b };
@@ -356,8 +490,8 @@ function makeScenario(def: {
 export const SCENARIOS: Scenario[] = [
   makeScenario({
     id: "crossroads",
-    name: "Crossroads",
-    blurb: "A small field with a ridge and two ruined farms in the centre. Quick to learn.",
+    name: "The Old Crossroads",
+    blurb: "A small vale with a line of hills and the ruins of old watchtowers. Quick to learn.",
     map: [
       " .w.u. ",
       "..r.~..",
@@ -372,15 +506,15 @@ export const SCENARIOS: Scenario[] = [
       [2, 1, 1],
       [2, 3, 1],
     ],
-    // Squads A and B start together on one hex each; squad C joins through Reinforce.
+    // Companies A and B start together on one hex each; company C joins through Reinforce.
     starts: squadStarts([2, 4], [4, 4]),
     spawn: [3, 4],
     target: 4,
   }),
   makeScenario({
     id: "riverline",
-    name: "River Line",
-    blurb: "A small field cut by a river. Two bridges are the only way across.",
+    name: "The River Fords",
+    blurb: "A small vale cut by a deep river. Two old bridges are the only way across.",
     map: [
       " w.u ",
       "..r..",
@@ -405,7 +539,7 @@ export const SCENARIOS: Scenario[] = [
 /** All victory points on the map: the ★ values of every objective added up. */
 export const totalVp = (sc: Scenario) => Object.values(sc.objectives).reduce((a, b) => a + b, 0);
 
-/** Static cards per side in all: in the starting deck plus the supply. */
+/** Dread cards per side in all: in the starting deck plus the supply. */
 export const STATIC_TOTAL = (START_DECK.static ?? 0) + (START_RESERVE.static ?? 0);
 
 export const getScenario = (id: string): Scenario => SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[0];

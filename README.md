@@ -111,4 +111,4 @@ The game switcher (home page or menu → Switch game) also opens three self-cont
 |---|---|
 | Regicide | Co-op royal slayer (solo mode) |
 | Flip 7 | Press-your-luck, first to 200 |
-| YasatWar | Deck-building skirmish on a hex map: Elites against Nox, control objectives (also at `/yasatwar`, with a tutorial) |
+| YasatWar | Fantasy deck-building battle on a hex map: the Alliance of Elves and Men against the armies of the Shadow, control objectives (also at `/yasatwar`, with a tutorial) |

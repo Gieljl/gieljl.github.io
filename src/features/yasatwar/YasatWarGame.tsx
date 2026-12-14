@@ -1,9 +1,16 @@
 import * as React from "react";
 import "./yasatwar.css";
 import {
+  ActionId,
   CARDS,
   ARMOR,
   CARD_TYPES,
+  KIND_NAME,
+  SQUAD_COLOR_NAMES,
+  SQUADS,
+  actName,
+  cardDef,
+  lookName,
   ROUND_CAP,
   STACK_LIMIT,
   START_DECK,
@@ -63,7 +70,7 @@ const commit = (prev: Saved, action: Action): Saved => ({
   actions: [...prev.actions, action],
 });
 
-const STORAGE_KEY = "yasatwar:v5";
+const STORAGE_KEY = "yasatwar:v6";
 
 function loadSaved(): Saved | null {
   try {
@@ -100,7 +107,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose?: ()
 }
 
 function CardFace({ card, side, selected, tag, dim, hint, onClick }: { card: Card; side: Side; selected?: boolean; tag?: string; dim?: boolean; hint?: boolean; onClick?: () => void }) {
-  const def = CARDS[card.type];
+  const def = cardDef(card.type, side);
   return (
     <button
       className={`yw-card yw-role-${def.role}${selected ? " yw-card-sel" : ""}${dim ? " yw-card-dim" : ""}${hint ? " yw-card-hint" : ""}`}
@@ -111,7 +118,7 @@ function CardFace({ card, side, selected, tag, dim, hint, onClick }: { card: Car
     >
       <span className="yw-init">{def.initiative}</span>
       <span className="yw-card-glyph">
-        <Glyph type={card.type} size={30} />
+        <Glyph type={card.type} side={side} size={30} />
       </span>
       <span className="yw-card-name">{def.name}</span>
       <span className="yw-card-acts">{def.actions.map((a) => a.name).join(" · ") || "No action"}</span>
@@ -120,8 +127,8 @@ function CardFace({ card, side, selected, tag, dim, hint, onClick }: { card: Car
   );
 }
 
-function CardInfo({ type }: { type: CardType }) {
-  const def = CARDS[type];
+function CardInfo({ type, side }: { type: CardType; side: Side }) {
+  const def = cardDef(type, side);
   return (
     <div className="yw-info">
       <p className="yw-muted">
@@ -140,7 +147,7 @@ function CardInfo({ type }: { type: CardType }) {
   );
 }
 
-function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInfo: (t: CardType) => void }) {
+function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInfo: (t: CardType, side: Side) => void }) {
   const sc = getScenario(game.scenarioId);
   return (
     <div className="yw-forces">
@@ -161,7 +168,7 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
                 <tr>
                   <th>Card</th>
                   <th title="Cards in deck, hand and discard">In play</th>
-                  <th title="Reinforcements still available; for Static, your supply">Reserve</th>
+                  <th title="Reinforcements still available; for Dread, the supply">Reserve</th>
                   <th>Lost</th>
                 </tr>
               </thead>
@@ -170,16 +177,16 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
                   const inPlay = strength(game, side, type);
                   const off = CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0;
                   return (
-                    <tr key={type} className={off ? "yw-off" : undefined} onClick={() => onInfo(type)}>
+                    <tr key={type} className={off ? "yw-off" : undefined} onClick={() => onInfo(type, side)}>
                       <td>
                         <span className="yw-chip" style={{ background: SIDES[side].color }}>
-                          <Glyph type={type} size={18} />
+                          <Glyph type={type} side={side} size={18} />
                         </span>
-                        {CARDS[type].name}
+                        {cardDef(type, side).name}
                       </td>
                       <td>
                         {inPlay}
-                        {off && <span className="yw-off-tag" title="Off the board: reinforce to return at the spawn hex">off</span>}
+                        {off && <span className="yw-off-tag" title="Off the board: reinforce to return at the camp">off</span>}
                       </td>
                       <td className={p.reserve[type] > 0 ? "yw-reserve" : undefined}>
                         {p.reserve[type]}
@@ -243,7 +250,7 @@ function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
   return (
     <>
       <span>
-        <b style={{ color: SIDES[ev.side].light }}>{SIDES[ev.side].name} {CARDS[ev.unit].name}</b> {ev.suppress ? "suppresses" : "fires at"} {CARDS[ev.target].name}
+        <b style={{ color: SIDES[ev.side].light }}>{SIDES[ev.side].name} {cardDef(ev.unit, ev.side).name}</b>: {actName(ev.unit, ev.suppress ? "suppress" : "shoot", ev.side)} at {cardDef(ev.target, other(ev.side)).name}
       </span>
       <span className="yw-dice" aria-label={rolling ? "Rolling" : `Rolled ${ev.rolls.join(", ")}`}>
         {(rolling ? faces : ev.rolls).map((r, i) => (
@@ -256,29 +263,29 @@ function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
   );
 }
 
-function ReinforceDialog({ game, side, max, pool, onConfirm, onClose }: { game: GameState; side: Side; max: number; pool?: CardType[]; onConfirm: (picks: CardType[]) => void; onClose: () => void }) {
+function ReinforceDialog({ game, side, title, max, pool, onConfirm, onClose }: { game: GameState; side: Side; title: string; max: number; pool?: CardType[]; onConfirm: (picks: CardType[]) => void; onClose: () => void }) {
   const [picks, setPicks] = React.useState<CardType[]>([]);
   const p = game.players[side];
   const types = reinforceable(game, side, pool);
   const count = (t: CardType) => picks.filter((x) => x === t).length;
   const isOff = (t: CardType) => CARDS[t].role === "unit" && unitOf(game, side, t as UnitId).hex < 0;
-  // Units returning to the board all land on the spawn hex, which has limited room.
+  // Units returning to the board all land on the camp, which has limited room.
   const room = STACK_LIMIT - unitsAt(game, spawnHex(game, side)).length;
   const returning = new Set(picks.filter(isOff)).size;
   const blocked = (t: CardType) => isOff(t) && count(t) === 0 && returning >= room;
   return (
-    <Modal title={`Reinforce: pick up to ${max}`} onClose={onClose} wide>
+    <Modal title={`${title}: pick up to ${max}`} onClose={onClose} wide>
       <p className="yw-muted">
-        Picked cards go to your discard pile and join your deck at the next reshuffle. More cards of a unit means it acts more often and survives more hits. A unit that is off the board returns at your spawn hex ⊕.
+        Picked cards go to your discard pile and join your deck at the next reshuffle. More cards of a unit means it acts more often and survives more hits. A unit that is off the board returns at your camp (the tent mark).
       </p>
       <div className="yw-pick-list">
         {types.map((type) => {
-          const def = CARDS[type];
+          const def = cardDef(type, side);
           const n = count(type);
           return (
             <div key={type} className={n ? "yw-pick yw-pick-on" : "yw-pick"}>
               <span className="yw-chip yw-chip-lg" style={{ background: SIDES[side].color }}>
-                <Glyph type={type} size={26} />
+                <Glyph type={type} side={side} size={26} />
               </span>
               <div className="yw-pick-text">
                 <b>
@@ -290,7 +297,7 @@ function ReinforceDialog({ game, side, max, pool, onConfirm, onClose }: { game: 
                 </span>
                 {CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0 && (
                   <span className="yw-return">
-                    {blocked(type) ? "Off the board: no room left on your spawn hex this time" : "Off the board: returns at your spawn hex ⊕"}
+                    {blocked(type) ? "Off the board: no room left at your camp this time" : "Off the board: returns at your camp"}
                   </span>
                 )}
               </div>
@@ -312,7 +319,7 @@ function ReinforceDialog({ game, side, max, pool, onConfirm, onClose }: { game: 
           Back
         </button>
         <button className="yw-btn yw-primary" disabled={!picks.length} onClick={() => onConfirm(picks)}>
-          Reinforce with {picks.length} card{picks.length === 1 ? "" : "s"}
+          Add {picks.length} card{picks.length === 1 ? "" : "s"}
         </button>
       </div>
     </Modal>
@@ -325,10 +332,20 @@ const goalText = (id: string) => {
   return `${sc.target} of the ${totalVp(sc)} victory points`;
 };
 
+/** A name for both factions at once: "Spearmen | Orc Warband", or one name when they agree. */
+const both = (a: string, b: string) => (a === b ? a : `${a} | ${b}`);
+/** Both factions' names for one action of a card type. */
+const bothAct = (type: CardType, act: ActionId) => both(actName(type, act, 0), actName(type, act, 1));
+/** Cards of a type per side at the start: in the deck plus the reserve. */
+const cardsOf = (type: CardType) => (START_DECK[type] ?? 0) + (START_RESERVE[type] ?? 0);
+
 function Rules() {
+  const look = (l: Parameters<typeof lookName>[0]) => both(lookName(l, 0), lookName(l, 1));
   return (
     <div className="yw-rules">
-      <p>Two forces fight over objectives. Your deck of cards is both your orders and your force's health.</p>
+      <p>
+        The {SIDES[0].full} and the {SIDES[1].full} fight over the objectives of a small vale. Both sides play by exactly the same rules; only their names and looks differ. Your deck of cards is both your orders and the strength of your host.
+      </p>
       <h3>Each round</h3>
       <ol>
         <li><b>Bid.</b> Both players draw 4 cards and secretly bid one. The higher initiative number goes first and takes the initiative token ⚑. On a tie, the player holding the token keeps it and goes first. Bid cards are discarded. In round 1 the token goes to a random player.</li>
@@ -336,38 +353,40 @@ function Rules() {
         <li><b>Check.</b> Your victory points are the ★ values of the objectives you control right now. If you control the goal (or more) at the end of a round, you win. After round {ROUND_CAP} the side controlling the most wins.</li>
       </ol>
       <h3>Cards and units</h3>
-      <p>Your force has three squads, A, B and C, each with Rifles, a Pathfinder and a Heavy, plus one Marksman. A unit card orders the matching token on the map. Only Rifles can capture objectives.</p>
+      <p>Your host has three companies, A, B and C, each with {KIND_NAME.rifles.toLowerCase()}, {KIND_NAME.pathfinder.toLowerCase()} and {KIND_NAME.heavy.toLowerCase()}, plus one {KIND_NAME.marksman.toLowerCase()}. A unit card orders the matching token on the map. Only infantry can capture objectives. Names are given as Alliance | Shadow.</p>
       <ul>
-        <li><b>Rifles</b> (initiative 5, 5 cards per squad): Advance 1 hex, Attack with 2 dice, or Capture.</li>
-        <li><b>Pathfinder</b> (initiative 6, 4 cards per squad): Dash up to 2 hexes and make paths, Attack with 1 die, Fix (remove 1 Static in your hand from the game and draw 1 card) or Conceal (put 1 Static from the enemy's supply on the enemy's discard pile).</li>
-        <li><b>Heavy</b> (initiative 3, 3 cards per squad): Reposition 1 hex, Barrage with 2 dice, or Suppress with 4 dice (a hit pins).</li>
-        <li><b>Marksman</b> (initiative 4, 3 cards): Reposition+ 1 hex, also without a path, or Attack with 3 dice.</li>
+        <li><b>{KIND_NAME.rifles}: {look("rifles")}</b> (initiative {CARDS.riflesA.initiative}, {cardsOf("riflesA")} cards per company): {bothAct("riflesA", "move")} 1 hex, {bothAct("riflesA", "shoot")} with 2 dice, or {bothAct("riflesA", "capture")} to capture the objective it stands on.</li>
+        <li><b>{KIND_NAME.pathfinder}: {look("pathfinder")}</b> (initiative {CARDS.pathA.initiative}, {cardsOf("pathA")} cards per company): {bothAct("pathA", "move")} up to 2 hexes and open paths, {bothAct("pathA", "shoot")} with 1 die, {bothAct("pathA", "fix")} (remove 1 Dread in your hand from the game and draw 1 card) or {bothAct("pathA", "conceal")} (put 1 Dread from the enemy's supply on the enemy's discard pile).</li>
+        <li><b>{KIND_NAME.heavy}: {look("heavy")}</b> (initiative {CARDS.heavyA.initiative}, {cardsOf("heavyA")} cards per company): {bothAct("heavyA", "move")} 1 hex, {bothAct("heavyA", "shoot")} with 2 dice, or {bothAct("heavyA", "suppress")} with 4 dice (a hit pins).</li>
+        <li><b>{KIND_NAME.marksman}: {look("marksman")}</b> (initiative {CARDS.marksman.initiative}, {cardsOf("marksman")} cards): {bothAct("marksman", "move")} 1 hex, also without a path, or {bothAct("marksman", "shoot")} with 3 dice.</li>
       </ul>
       <p>Command cards have no token:</p>
       <ul>
-        <li><b>Major</b> (initiative 9, 1 card): Reinforce 3 (any cards) or Rally 2 (draw 2 cards now).</li>
-        <li><b>Captain</b> (initiative 8, 1 card): Reinforce 1 (any card) or Guide: move any one of your units (not pinned) 1 hex.</li>
-        <li><b>Adjutant A, B, C</b> (initiative 7, 1 per squad): Reinforce 2 (cards of its own squad only) or Push: take 1 card of its squad that you played this round (not your bid) back into your hand, to play it again.</li>
+        <li><b>{look("major")}</b> (initiative {CARDS.major.initiative}, 1 card): {bothAct("major", "reinforce")}: add 3 cards of your choice from your reserve, or {bothAct("major", "rally")}: draw 2 cards now and play them this turn.</li>
+        <li><b>{look("captain")}</b> (initiative {CARDS.captain.initiative}, 1 card): {bothAct("captain", "reinforce")}: add 1 card of your choice, or {bothAct("captain", "guide")}: move any one of your units (not pinned) 1 hex.</li>
+        <li><b>{look("adjutant")} A, B, C</b> (initiative {CARDS.adjutantA.initiative}, 1 per company): {bothAct("adjutantA", "reinforce")}: add 2 cards of its own company, or {bothAct("adjutantA", "push")}: take 1 card of its company that you played this round (not your bid) back into your hand, to play it again.</li>
       </ul>
-      <p>Your starting deck holds the command cards, 1 Rifles and 1 Pathfinder card for squads A and B, and 2 Static. All other unit cards wait in your reserve, ready for Reinforce. Only the Rifles and Pathfinders of squads A and B start on the map, each squad together on one hex; squad C, the Heavies and the Marksman join at your spawn hex ⊕ when you reinforce them (Adjutant C brings in squad C). Tokens keep your side's colour; the coloured ring and letter show the squad: A gold, B coral, C sky blue.</p>
+      <p>
+        Your starting deck holds the command cards, 1 infantry and 1 scouts card for companies A and B, and {START_DECK.static} Dread. All other unit cards wait in your reserve, ready to be called in. Only the infantry and scouts of companies A and B start on the map, each company together on one hex; company C, the archers and the hero join at your camp (the tent mark) when you reinforce them ({look("adjutant")} C brings in company C). Tokens show their side's colour and shape: round for the {SIDES[0].name}, square for the {SIDES[1].name}. The coloured ring and letter show the company: {SQUADS.map((q) => `${q} ${SQUAD_COLOR_NAMES[q]}`).join(", ")}.
+      </p>
       <h3>Control</h3>
-      <p>Capturing an objective plants your flag on it: you control it and its ★ value counts as your victory points. The flag stays when your units leave. The enemy can take control by capturing the hex with its own Rifles, even while your units stand on it: the flag changes colour and you lose those points. Units may end a move on a hex with enemy units, but not move through it.</p>
-      <p>Goals: on Crossroads control {goalText("crossroads")}; on River Line control {goalText("riverline")}.</p>
-      <h3>Pathfinding</h3>
-      <p>Pathfinders move freely; Rifles and Heavies may only enter hexes on your paths, marked with a footprint icon in your colour. The Marksman's Reposition+ does not need a path either, but it does not make one. You start with paths on your start hexes, your spawn hex and every hex next to them; every hex a Pathfinder enters (its route included) joins them for good.</p>
+      <p>Capturing an objective raises your banner on it: you control it and its ★ value counts as your victory points. The banner stays when your units leave. The enemy can take control by capturing the hex with its own infantry, even while your units stand on it: the banner changes colour and you lose those points. Units may end a move on a hex with enemy units, but not move through it.</p>
+      <p>Goals: {SCENARIOS.map((sc) => `on ${sc.name} control ${goalText(sc.id)}`).join("; ")}.</p>
+      <h3>Paths</h3>
+      <p>Scouts ({look("pathfinder")}) move freely. Infantry and archers may only enter hexes on your paths, marked in your colour with footprints for the {SIDES[0].name} and a paw for the {SIDES[1].name}. The hero ({look("marksman")}) does not need a path either, but does not make one. You start with paths on your start hexes, your camp and every hex next to them; every hex your scouts enter (their route included) joins them for good.</p>
       <h3>Attacks</h3>
-      <p>Roll the listed number of ten-sided dice (d10, numbered 0 to 9). A die hits when it rolls the target's defence or higher, and a 0 always hits, whatever the defence. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus the distance: count the hexes up to and including the defender's hex, not the attacker's own hex (adjacent is +1, two hexes away +2). Any enemy unit can be attacked: there is no range limit. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
-      <h3>Spawn hex ⊕</h3>
-      <p>Each side has a spawn hex at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
-      <h3>Pinned and Static</h3>
-      <p>A pinned unit must spend its next card to recover. Each side has {STATIC_TOTAL} Static cards: {START_DECK.static} in the starting deck and {START_RESERVE.static} in the supply. Static has no unit and no actions: it clogs your deck when an enemy Pathfinder conceals. You can only bid it (initiative 1) or discard it, or remove it from your hand with a Pathfinder's Fix: it then leaves the game for good.</p>
+      <p>Roll the listed number of ten-sided dice (d10, numbered 0 to 9). A die hits when it rolls the target's defence or higher, and a 0 always hits, whatever the defence. Defence is the unit's armour (5, or 6 for scouts and heroes), plus the cover of its hex, plus the distance: count the hexes up to and including the defender's hex, not the attacker's own hex (adjacent is +1, two hexes away +2). Any enemy unit can be attacked: there is no range limit. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
+      <h3>Camp</h3>
+      <p>Each side has a camp (the tent mark) at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
+      <h3>Pinned and Dread</h3>
+      <p>A pinned unit must spend its next card to regroup. Each side has {STATIC_TOTAL} Dread cards: {START_DECK.static} in the starting deck and {START_RESERVE.static} in the supply. Dread has no unit and no actions: it clogs your deck when enemy scouts sow it ({bothAct("pathA", "conceal")}). You can only bid it (initiative 1) or discard it, or remove it from your hand with your scouts' {bothAct("pathA", "fix")}: it then leaves the game for good.</p>
       <h3>Terrain</h3>
       <ul>
         {Object.values(TERRAIN).map((t) => (
           <li key={t.name}><b>{t.name}:</b> {t.note}</li>
         ))}
       </ul>
-      <p className="yw-muted">Water (marked ⦸) cannot be entered; cross it at a bridge. Up to three units of each side can share a hex, enemies included. A hex with enemy units stops your move there; it never blocks line of fire.</p>
+      <p className="yw-muted">{TERRAIN.water.name} (marked ⦸) cannot be entered; cross it at a bridge. Up to three units of each side can share a hex, enemies included. A hex with enemy units stops your move there; it never blocks an attack.</p>
       <h3>Replay</h3>
       <p>Tap ⟲ Replay on the map to step back through every action of the battle, then return to the live game.</p>
     </div>
@@ -417,7 +436,8 @@ function Setup({ onStart, onTutorial, onExit, canResume, onResume }: { onStart: 
         <h1>
           <YasatWarLogo size={44} /> YasatWar
         </h1>
-        <p className="yw-muted">A deck-building skirmish for two. Bid for initiative, give your orders, hold the objectives.</p>
+        <p className="yw-tagline">Elves and Men against the armies of the Shadow</p>
+        <p className="yw-muted">A deck-building battle for two. Bid for initiative, give your orders, hold the objectives.</p>
         {canResume && (
           <button className="yw-btn yw-primary yw-block" onClick={onResume}>
             Continue saved battle
@@ -437,11 +457,11 @@ function Setup({ onStart, onTutorial, onExit, canResume, onResume }: { onStart: 
         <div className="yw-choices">
           <button className={mode === "ai" ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setMode("ai")} aria-pressed={mode === "ai"}>
             <b>Computer</b>
-            <span>You command the {SIDES[0].name} against the {SIDES[1].name}, played by the computer.</span>
+            <span>You command the {SIDES[0].full} against the {SIDES[1].full}, played by the computer.</span>
           </button>
           <button className={mode === "hotseat" ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setMode("hotseat")} aria-pressed={mode === "hotseat"}>
             <b>Pass and play</b>
-            <span>Two players share this device.</span>
+            <span>Two players share this device: one leads the {SIDES[0].name}, the other the {SIDES[1].name}.</span>
           </button>
           <button className="yw-choice" disabled>
             <b>Online (coming soon)</b>
@@ -475,7 +495,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   const [drawer, setDrawer] = React.useState(false);
   const [menu, setMenu] = React.useState(false);
   const [dialog, setDialog] = React.useState<null | "rules" | "new">(null);
-  const [info, setInfo] = React.useState<CardType | null>(null);
+  const [info, setInfo] = React.useState<{ type: CardType; side: Side } | null>(null);
   const [handover, setHandover] = React.useState<Side>(0);
   const [overSeen, setOverSeen] = React.useState(false);
   const [chosenTarget, setChosenTarget] = React.useState<UnitId | null>(null);
@@ -605,7 +625,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   const myTurn = game.phase === "bid" ? !game.bidReady[viewer] : game.phase === "play" && game.active === viewer;
   const hand = me.hand;
   const selCard = hand.find((c) => c.id === sel) ?? null;
-  const selDef = selCard ? CARDS[selCard.type] : null;
+  const selDef = selCard ? cardDef(selCard.type, viewer) : null;
   const selUnit = selCard && selDef!.role === "unit" ? unitOf(game, viewer, selCard.type as UnitId) : null;
   // Tutorial: the step may ask for one card and certain actions only.
   const tutIndex = saved.tutorial?.step ?? TUTORIAL.length;
@@ -701,9 +721,9 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           </>
         );
       } else if (ev.kind === "move") {
-        if (ev.side !== viewer || inReplay) row = `${SIDES[ev.side].name} ${CARDS[ev.unit].name} moves.`;
+        if (ev.side !== viewer || inReplay) row = `${SIDES[ev.side].name} ${cardDef(ev.unit, ev.side).name} moves.`;
       } else if (ev.kind === "capture") {
-        row = `${SIDES[ev.side].name} ${CARDS[ev.unit].name} captures ★${sc.objectives[ev.to]}.`;
+        row = `${SIDES[ev.side].name} ${cardDef(ev.unit, ev.side).name} raises the banner on ★${sc.objectives[ev.to]}.`;
       } else {
         row = ev.text;
       }
@@ -724,12 +744,12 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         <button className="yw-icon" onClick={() => setInspect(null)} aria-label="Close">✕</button>
         <b>{terrain.name}</b> <span className="yw-muted">{terrain.note}</span>
         {value !== undefined && (
-          <div>★ Objective worth {value} VP · {owner === undefined ? "unclaimed" : `${SIDES[owner].name} flag: controlled by ${SIDES[owner].name}`}</div>
+          <div>★ Objective worth {value} VP · {owner === undefined ? "unclaimed" : `${SIDES[owner].name} banner: controlled by the ${SIDES[owner].name}`}</div>
         )}
         {here.map((unit) => (
           <div key={unit.side + unit.id}>
-            <b style={{ color: SIDES[unit.side].light }}>{SIDES[unit.side].name} {CARDS[unit.id].name}</b> · armour {ARMOR[unit.id]} · {strength(shown, unit.side, unit.id)} card(s) left{unit.pinned ? " · pinned" : ""}
-            <div className="yw-muted">{CARDS[unit.id].actions.map((a) => a.name).join(" · ")}</div>
+            <b style={{ color: SIDES[unit.side].light }}>{SIDES[unit.side].name} {cardDef(unit.id, unit.side).name}</b> · armour {ARMOR[unit.id]} · {strength(shown, unit.side, unit.id)} card(s) left{unit.pinned ? " · pinned" : ""}
+            <div className="yw-muted">{cardDef(unit.id, unit.side).actions.map((a) => a.name).join(" · ")}</div>
           </div>
         ))}
       </div>
@@ -748,7 +768,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         const o = attackOdds(game, actor, target, pendingAct as "shoot" | "suppress");
         detail = (
           <>
-            Target <b>{CARDS[target.id].name}</b>: {o.dice} d10, need <b>{o.need}+</b> or a 0 · <b>{pct(o.chance)}</b> to {pendingAct === "suppress" ? "pin" : "hit"}
+            Target <b>{cardDef(target.id, foe).name}</b>: {o.dice} d10, need <b>{o.need}+</b> or a 0 · <b>{pct(o.chance)}</b> to {pendingAct === "suppress" ? "pin" : "hit"}
             <span className="yw-muted">
               {" "}
               (armour {o.armor} + cover {o.cover} + distance {o.dist}
@@ -758,7 +778,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
               <span className="yw-unit-pick">
                 {choices.map((u) => (
                   <button key={u.id} aria-pressed={u.id === target.id} onClick={() => setChosenTarget(u.id)}>
-                    {CARDS[u.id].name} · {pct(attackOdds(game, actor, u, pendingAct as "shoot" | "suppress").chance)}
+                    {cardDef(u.id, foe).name} · {pct(attackOdds(game, actor, u, pendingAct as "shoot" | "suppress").chance)}
                   </button>
                 ))}
               </span>
@@ -769,7 +789,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         const t = TERRAIN[sc.terrain[chosenHex]!];
         detail = (
           <>
-            Move {actor.id !== selUnit?.id ? `${CARDS[actor.id].name} ` : ""}{distance(sc, actor.hex, chosenHex)} hex to <b>{t.name}</b> <span className="yw-muted">({t.note})</span>
+            Move {actor.id !== selUnit?.id ? `${cardDef(actor.id, viewer).name} ` : ""}{distance(sc, actor.hex, chosenHex)} hex to <b>{t.name}</b> <span className="yw-muted">({t.note})</span>
           </>
         );
       }
@@ -798,14 +818,14 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
             A bid card is discarded without using its actions. The cards you keep are your orders this round. On a tie,{" "}
             {game.initiative === viewer ? "you keep" : `${SIDES[game.initiative].name} keeps`} the initiative token <InitToken /> and goes first.
           </p>
-          <CardInfo type={selCard.type} />
+          <CardInfo type={selCard.type} side={viewer} />
         </>
       );
     } else if (!myTurn) {
       body = (
         <>
           <p className="yw-muted">You can play this card when it is your turn.</p>
-          <CardInfo type={selCard.type} />
+          <CardInfo type={selCard.type} side={viewer} />
         </>
       );
     } else {
@@ -825,7 +845,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       <div className={pending ? "yw-panel yw-panel-slim" : "yw-panel"}>
         <header>
           <span className="yw-chip yw-chip-lg" style={{ background: SIDES[viewer].color }}>
-            <Glyph type={selCard.type} size={24} />
+            <Glyph type={selCard.type} side={viewer} size={24} />
           </span>
           <div>
             <b>{selDef.name}</b>
@@ -978,7 +998,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           <h2>Forces</h2>
           <button className="yw-icon yw-side-close" onClick={() => setDrawer(false)} aria-label="Close">✕</button>
         </header>
-        <Forces game={game} viewer={viewer} onInfo={setInfo} />
+        <Forces game={game} viewer={viewer} onInfo={(type, side) => setInfo({ type, side })} />
       </aside>
       {drawer && <div className="yw-scrim" onClick={() => setDrawer(false)} />}
 
@@ -986,6 +1006,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         <ReinforceDialog
           game={game}
           side={viewer}
+          title={reinforce.spec.name}
           max={reinforce.spec.n ?? 1}
           pool={reinforce.pool}
           onClose={() => setReinforce(null)}
@@ -993,8 +1014,8 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         />
       )}
       {info && (
-        <Modal title={CARDS[info].name} onClose={() => setInfo(null)}>
-          <CardInfo type={info} />
+        <Modal title={`${SIDES[info.side].name} ${cardDef(info.type, info.side).name}`} onClose={() => setInfo(null)}>
+          <CardInfo type={info.type} side={info.side} />
         </Modal>
       )}
       {dialog === "rules" && (
@@ -1018,9 +1039,9 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           <div className="yw-modal">
             <div className="yw-modal-body">
               <h2 style={{ color: SIDES[viewer].light }}>{SIDES[viewer].name}'s turn</h2>
-              <p>Pass the device to the {SIDES[viewer].name} player. {game.phase === "bid" ? "Time to bid for initiative." : "Time to give orders."}</p>
+              <p>Pass the device to the player of the {SIDES[viewer].full}. {game.phase === "bid" ? "Time to bid for initiative." : "Time to give orders."}</p>
               <button className="yw-btn yw-primary yw-block" onClick={() => { setHandover(viewer); setSel(null); clearChoice(); }}>
-                I am {SIDES[viewer].name}: show my hand
+                I lead the {SIDES[viewer].name}: show my hand
               </button>
             </div>
           </div>
