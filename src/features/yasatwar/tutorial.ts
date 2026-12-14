@@ -63,7 +63,7 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "Your force",
     focus: "map",
-    text: "You have three squads, A, B and C. Each squad has Rifles (✕), a Pathfinder (chevrons) and a Heavy (bars); the small letter on a token is its squad. The Marksman (crosshair) works alone. At the start only the Rifles and Pathfinders are on the map, each squad together on one hex. The Heavies and the Marksman wait in your reserve.",
+    text: "You have three squads, A, B and C. Each squad has Rifles (✕), a Pathfinder (chevrons) and a Heavy (bars); the small letter on a token is its squad. The Marksman (crosshair) works alone. Every token has your side's colour; its ring and letter show the squad: A gold, B coral, C sky blue. At the start only the Rifles and Pathfinders of squads A and B are on the map, each squad on one hex. Squad C, the Heavies and the Marksman wait in your reserve.",
   },
   {
     title: "Units and their cards",

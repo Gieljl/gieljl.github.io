@@ -12,6 +12,8 @@ export const SIDES = [
 
 export type Squad = "A" | "B" | "C";
 export const SQUADS: Squad[] = ["A", "B", "C"];
+/** Squad accent colours: a ring and letter on each token, on top of the side's own colour. */
+export const SQUAD_COLORS: Record<Squad, string> = { A: "#f2c14e", B: "#ff7a66", C: "#7cc8ff" };
 export type UnitKind = "rifles" | "pathfinder" | "heavy" | "marksman";
 
 export type UnitId =
@@ -230,8 +232,8 @@ export const RECOVER: ActionSpec = {
 
 /**
  * Starting deck per side: the command cards, 1 Rifles and 1 Pathfinder card
- * per squad, and 2 Static. Heavies and the Marksman start with no cards: they
- * begin off the board and join through Reinforce.
+ * for squads A and B, and 2 Static. Squad C, the Heavies and the Marksman
+ * start with no cards: they begin off the board and join through Reinforce.
  */
 export const START_DECK: Partial<Record<CardType, number>> = {
   major: 1,
@@ -241,10 +243,8 @@ export const START_DECK: Partial<Record<CardType, number>> = {
   adjutantC: 1,
   riflesA: 1,
   riflesB: 1,
-  riflesC: 1,
   pathA: 1,
   pathB: 1,
-  pathC: 1,
   static: 2,
 };
 
@@ -255,10 +255,10 @@ export const START_DECK: Partial<Record<CardType, number>> = {
 export const START_RESERVE: Partial<Record<CardType, number>> = {
   riflesA: 4,
   riflesB: 4,
-  riflesC: 4,
+  riflesC: 5,
   pathA: 3,
   pathB: 3,
-  pathC: 3,
+  pathC: 4,
   heavyA: 3,
   heavyB: 3,
   heavyC: 3,
@@ -318,14 +318,14 @@ export interface Scenario {
 
 type Cell = [col: number, row: number];
 /**
- * Start cells: the Rifles and Pathfinder of squads A, B and C each share one
- * hex. Units with no card in the starting deck (Heavies, Marksman) start off
- * the board and are left out.
+ * Start cells: the Rifles and Pathfinder of squads A and B each share one
+ * hex. Units with no card in the starting deck (squad C, Heavies, Marksman)
+ * start off the board and are left out.
  */
-function squadStarts(a: Cell, b: Cell, c: Cell): Partial<Record<UnitId, Cell>> {
-  const at: Record<Squad, Cell> = { A: a, B: b, C: c };
+function squadStarts(a: Cell, b: Cell): Partial<Record<UnitId, Cell>> {
+  const at: Partial<Record<Squad, Cell>> = { A: a, B: b };
   return Object.fromEntries(
-    UNIT_IDS.filter((id) => (START_DECK[id] ?? 0) > 0).map((id) => [id, at[CARDS[id].squad!]]),
+    UNIT_IDS.filter((id) => (START_DECK[id] ?? 0) > 0).map((id) => [id, at[CARDS[id].squad!]!]),
   ) as Partial<Record<UnitId, Cell>>;
 }
 
@@ -357,26 +357,24 @@ export const SCENARIOS: Scenario[] = [
   makeScenario({
     id: "crossroads",
     name: "Crossroads",
-    blurb: "A ridge and two ruined farms in the centre. Balanced and quick to learn.",
+    blurb: "A small field with a ridge and two ruined farms in the centre. Quick to learn.",
     map: [
-      " ..w.. ",
-      ".w...u.",
+      " .w.u. ",
       "..r.~..",
       ".u.r.u.",
       "..r.~..",
-      ".w...u.",
-      " ..w.. ",
+      " .w.u. ",
     ],
     objectives: [
-      [3, 3, 2],
-      [1, 3, 1],
-      [5, 3, 1],
-      [2, 2, 1],
-      [2, 4, 1],
+      [3, 2, 2],
+      [1, 2, 1],
+      [5, 2, 1],
+      [2, 1, 1],
+      [2, 3, 1],
     ],
-    // Each squad starts together on one hex.
-    starts: squadStarts([1, 5], [3, 5], [5, 5]),
-    spawn: [3, 6],
+    // Squads A and B start together on one hex each; squad C joins through Reinforce.
+    starts: squadStarts([2, 4], [4, 4]),
+    spawn: [3, 4],
     target: 4,
   }),
   makeScenario({
@@ -398,7 +396,7 @@ export const SCENARIOS: Scenario[] = [
       [2, 2, 1],
       [2, 4, 1],
     ],
-    starts: squadStarts([1, 5], [2, 5], [3, 5]),
+    starts: squadStarts([1, 5], [3, 5]),
     spawn: [2, 6],
     target: 3,
   }),

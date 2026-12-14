@@ -6,18 +6,18 @@ import { CARDS, CardType } from "./engine/data";
  * Deliberately plain: shape and letter tell units apart at a glance.
  */
 /** A small squad letter in the bottom-right corner of a glyph. */
-function SquadTag({ letter }: { letter: string }) {
+function SquadTag({ letter, color }: { letter: string; color?: string }) {
   return (
-    <text x="21.5" y="23.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="currentColor" fontFamily="system-ui, sans-serif">
+    <text x="21.5" y="23.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={color ?? "currentColor"} stroke={color ? "#10130f" : undefined} strokeWidth={color ? 2.5 : undefined} paintOrder="stroke" fontFamily="system-ui, sans-serif">
       {letter}
     </text>
   );
 }
 
-export function GlyphShape({ type }: { type: CardType }) {
+export function GlyphShape({ type, tagColor }: { type: CardType; tagColor?: string }) {
   const line = { fill: "none", stroke: "currentColor", strokeWidth: 2.6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
   const def = CARDS[type];
-  const tag = def.squad ? <SquadTag letter={def.squad} /> : null;
+  const tag = def.squad ? <SquadTag letter={def.squad} color={tagColor} /> : null;
   switch (def.kind) {
     case "pathfinder":
       return (

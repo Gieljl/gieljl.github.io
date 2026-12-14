@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CARDS, SIDES, Scenario, Side, TERRAIN, colOf, mirrorHex, rowOf } from "./engine/data";
+import { CARDS, SIDES, SQUAD_COLORS, Scenario, Side, TERRAIN, colOf, mirrorHex, rowOf } from "./engine/data";
 import { GameState, Unit, strength } from "./engine/engine";
 import { GlyphShape, PathMark } from "./Glyph";
 
@@ -333,6 +333,7 @@ export function MapView(props: MapProps) {
               const y = c.y + slot.dy;
               const n = strength(state, u.side, u.id);
               const side = SIDES[u.side];
+              const squad = CARDS[u.id].squad;
               const pillW = n * 7 + 5;
               return (
                 <g
@@ -343,13 +344,20 @@ export function MapView(props: MapProps) {
                 >
                   {u.pinned && <circle r="24" fill="none" stroke="#111" strokeWidth="5" strokeDasharray="5 5" />}
                   {u.pinned && <circle r="24" fill="none" stroke="#ffd84a" strokeWidth="3" strokeDasharray="5 5" />}
+                  {/* Side colour fills the token; the squad colour rings it (dark outline outside). */}
                   {u.side === 0 ? (
-                    <circle r="19" fill={side.color} stroke="#10130f" strokeWidth="2.5" />
+                    <>
+                      <circle r="20" fill="#10130f" />
+                      <circle r="17.5" fill={side.color} stroke={squad ? SQUAD_COLORS[squad] : "#10130f"} strokeWidth={squad ? 3.5 : 2.5} />
+                    </>
                   ) : (
-                    <rect x="-18" y="-18" width="36" height="36" rx="6" fill={side.color} stroke="#10130f" strokeWidth="2.5" />
+                    <>
+                      <rect x="-19.5" y="-19.5" width="39" height="39" rx="7" fill="#10130f" />
+                      <rect x="-17" y="-17" width="34" height="34" rx="5" fill={side.color} stroke={squad ? SQUAD_COLORS[squad] : "#10130f"} strokeWidth={squad ? 3.5 : 2.5} />
+                    </>
                   )}
                   <g transform="translate(-13 -15) scale(1.08)" color="#fff">
-                    <GlyphShape type={u.id} />
+                    <GlyphShape type={u.id} tagColor={squad ? SQUAD_COLORS[squad] : undefined} />
                   </g>
                   <rect x={-pillW / 2} y="13" width={pillW} height="10" rx="5" fill="#10130f" />
                   {Array.from({ length: n }, (_, i) => (

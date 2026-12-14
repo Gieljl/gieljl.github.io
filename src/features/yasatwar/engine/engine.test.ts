@@ -220,7 +220,7 @@ describe("yasatwar engine", () => {
     s.players[0].hand = [{ id: 7200, type: "captain" }, { id: 7201, type: "static" }];
     const opts = cardOptions(s, 0, s.players[0].hand[0]).filter((o) => o.act === "guide");
     // only units on the board: Rifles and Pathfinders at the start
-    expect(opts.map((o) => o.mover).sort()).toEqual(["pathA", "pathB", "pathC", "riflesA", "riflesB", "riflesC"]);
+    expect(opts.map((o) => o.mover).sort()).toEqual(["pathA", "pathB", "riflesA", "riflesB"]);
     const sc = getScenario("crossroads");
     const g = opts.find((o) => o.mover === "pathA" && o.enabled)!;
     const from = unitOf(s, 0, "pathA").hex;
@@ -303,20 +303,21 @@ describe("yasatwar engine", () => {
     const p = s.players[0];
     const deck = [...p.deck, ...p.hand];
     const count = (t: string) => deck.filter((c) => c.type === t).length;
-    expect(deck).toHaveLength(13);
+    expect(deck).toHaveLength(11);
     expect(count("static")).toBe(2);
-    for (const t of ["major", "captain", "adjutantA", "riflesA", "pathC"]) expect(count(t)).toBe(1);
-    expect(count("heavyA") + count("marksman")).toBe(0);
-    expect(p.reserve).toMatchObject({ riflesA: 4, pathA: 3, heavyA: 3, marksman: 3, major: 0, static: 8 });
+    for (const t of ["major", "captain", "adjutantA", "adjutantC", "riflesA", "pathB"]) expect(count(t)).toBe(1);
+    expect(count("riflesC") + count("pathC") + count("heavyA") + count("marksman")).toBe(0);
+    expect(p.reserve).toMatchObject({ riflesA: 4, riflesC: 5, pathA: 3, pathC: 4, heavyA: 3, marksman: 3, major: 0, static: 8 });
     for (const side of [0, 1] as Side[]) {
       for (const u of s.units.filter((u) => u.side === side)) {
-        const onBoard = u.id.startsWith("rifles") || u.id.startsWith("path");
+        // only squads A and B start on the map
+        const onBoard = (u.id.startsWith("rifles") || u.id.startsWith("path")) && !u.id.endsWith("C");
         expect(u.hex >= 0).toBe(onBoard);
       }
       // a ring of paths around the start: every Rifles squad can move at once
-      for (const q of ["A", "B", "C"]) expect(reachable(s, unitOf(s, side, `rifles${q}` as never), 1).length).toBeGreaterThan(0);
+      for (const q of ["A", "B"]) expect(reachable(s, unitOf(s, side, `rifles${q}` as never), 1).length).toBeGreaterThan(0);
       // each squad's Rifles and Pathfinder share a hex
-      for (const q of ["A", "B", "C"]) expect(unitOf(s, side, `rifles${q}` as never).hex).toBe(unitOf(s, side, `path${q}` as never).hex);
+      for (const q of ["A", "B"]) expect(unitOf(s, side, `rifles${q}` as never).hex).toBe(unitOf(s, side, `path${q}` as never).hex);
     }
   });
 
@@ -324,7 +325,7 @@ describe("yasatwar engine", () => {
     const s = newGame("crossroads", 16);
     const opt = cardOptions(s, 0, { id: 1, type: "riflesA" }).find((o) => o.act === "shoot")!;
     expect(opt.enabled).toBe(true);
-    expect(opt.units!.sort()).toEqual(["pathA", "pathB", "pathC", "riflesA", "riflesB", "riflesC"]);
+    expect(opt.units!.sort()).toEqual(["pathA", "pathB", "riflesA", "riflesB"]);
   });
 
   it("victory points follow control: a capture takes the hex and its points from the enemy", () => {

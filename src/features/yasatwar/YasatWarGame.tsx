@@ -341,7 +341,7 @@ function Rules() {
         <li><b>Captain</b> (initiative 8, 1 card): Reinforce 1 (any card) or Guide: move any one of your units (not pinned) 1 hex.</li>
         <li><b>Adjutant A, B, C</b> (initiative 7, 1 per squad): Reinforce 2 (cards of its own squad only) or Push: take 1 card of its squad that you played this round (not your bid) back into your hand, to play it again.</li>
       </ul>
-      <p>Your starting deck holds the command cards, 1 Rifles and 1 Pathfinder card per squad, and 2 Static. All other unit cards wait in your reserve, ready for Reinforce. Only the Rifles and Pathfinders start on the map, each squad together on one hex; Heavies and the Marksman join at your spawn hex ⊕ when you reinforce them.</p>
+      <p>Your starting deck holds the command cards, 1 Rifles and 1 Pathfinder card for squads A and B, and 2 Static. All other unit cards wait in your reserve, ready for Reinforce. Only the Rifles and Pathfinders of squads A and B start on the map, each squad together on one hex; squad C, the Heavies and the Marksman join at your spawn hex ⊕ when you reinforce them (Adjutant C brings in squad C). Tokens keep your side's colour; the coloured ring and letter show the squad: A gold, B coral, C sky blue.</p>
       <h3>Pathfinding</h3>
       <p>Pathfinders move freely; Rifles and Heavies may only enter hexes on your paths, marked with a footprint icon in your colour. The Marksman's Reposition+ does not need a path either, but it does not make one. You start with paths on your start hexes, your spawn hex and every hex next to them; every hex a Pathfinder enters (its route included) joins them for good.</p>
       <h3>Attacks</h3>
