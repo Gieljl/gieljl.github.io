@@ -316,9 +316,11 @@ export function newGame(scenarioId: string, seed: number, options: SetupOptions 
       vp: 0,
     };
     for (const id of UNIT_IDS) {
-      const hex = side === 0 ? sc.starts[id] : mirrorHex(sc, sc.starts[id]);
+      const start = sc.starts[id];
+      // -1: the unit starts off the board and joins at the spawn hex through Reinforce.
+      const hex = start < 0 ? -1 : side === 0 ? start : mirrorHex(sc, start);
       state.units.push({ id, side, hex, pinned: false });
-      if (!state.paths[side].includes(hex)) state.paths[side].push(hex);
+      if (hex >= 0 && !state.paths[side].includes(hex)) state.paths[side].push(hex);
     }
     const spawn = side === 0 ? sc.spawn : mirrorHex(sc, sc.spawn);
     if (!state.paths[side].includes(spawn)) state.paths[side].push(spawn);
@@ -794,7 +796,7 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       }
       note(
         `${who} reinforces: ${picks.map((t) => CARDS[t].name).join(", ")} added to the discard pile.` +
-          (returned.length ? ` ${returned.join(" and ")} returns at the spawn hex.` : ""),
+          (returned.length ? ` ${returned.join(" and ")} ${returned.length > 1 ? "return" : "returns"} at the spawn hex.` : ""),
       );
       return;
     }

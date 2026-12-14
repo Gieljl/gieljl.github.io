@@ -229,9 +229,9 @@ export const RECOVER: ActionSpec = {
 };
 
 /**
- * Cards per side: 5 Rifles, 3 Pathfinder and 3 Heavy cards per squad, 3
- * Marksman cards, 1 Adjutant per squad, 1 Major and 1 Captain. Part of the
- * unit cards starts in the deck, the rest in the reserve.
+ * Starting deck per side: the command cards, 1 Rifles and 1 Pathfinder card
+ * per squad, and 2 Static. Heavies and the Marksman start with no cards: they
+ * begin off the board and join through Reinforce.
  */
 export const START_DECK: Partial<Record<CardType, number>> = {
   major: 1,
@@ -239,31 +239,31 @@ export const START_DECK: Partial<Record<CardType, number>> = {
   adjutantA: 1,
   adjutantB: 1,
   adjutantC: 1,
-  riflesA: 3,
-  riflesB: 3,
-  riflesC: 3,
-  pathA: 2,
-  pathB: 2,
-  pathC: 2,
-  heavyA: 2,
-  heavyB: 2,
-  heavyC: 2,
-  marksman: 2,
-};
-
-/** Reinforcements, plus each side's supply of 10 Static cards. Command cards have no reserve. */
-export const START_RESERVE: Partial<Record<CardType, number>> = {
-  riflesA: 2,
-  riflesB: 2,
-  riflesC: 2,
+  riflesA: 1,
+  riflesB: 1,
+  riflesC: 1,
   pathA: 1,
   pathB: 1,
   pathC: 1,
-  heavyA: 1,
-  heavyB: 1,
-  heavyC: 1,
-  marksman: 1,
-  static: 10,
+  static: 2,
+};
+
+/**
+ * Reinforcements per side, plus the Static supply: 10 Static in all, 2 of
+ * them already in the starting deck. Command cards have no reserve.
+ */
+export const START_RESERVE: Partial<Record<CardType, number>> = {
+  riflesA: 4,
+  riflesB: 4,
+  riflesC: 4,
+  pathA: 3,
+  pathB: 3,
+  pathC: 3,
+  heavyA: 3,
+  heavyB: 3,
+  heavyC: 3,
+  marksman: 3,
+  static: 8,
 };
 
 export const HAND_SIZE = 4;
@@ -308,7 +308,7 @@ export interface Scenario {
   terrain: (Terrain | null)[];
   /** hex index -> victory points per round while held */
   objectives: Record<number, number>;
-  /** starting hex per unit, for side 0 (bottom). Side 1 is mirrored. */
+  /** Starting hex per unit, for side 0 (bottom); -1 for units that start off the board. Side 1 is mirrored. */
   starts: Record<UnitId, number>;
   /** Spawn hex for side 0, where reinforced units return to the board. Side 1 is mirrored. */
   spawn: number;
@@ -316,10 +316,16 @@ export interface Scenario {
 }
 
 type Cell = [col: number, row: number];
-/** Start cells: squads A, B and C each share one hex; the Marksman has its own. */
-function squadStarts(a: Cell, b: Cell, c: Cell, marksman: Cell): Record<UnitId, Cell> {
+/**
+ * Start cells: the Rifles and Pathfinder of squads A, B and C each share one
+ * hex. Units with no card in the starting deck (Heavies, Marksman) start off
+ * the board and are left out.
+ */
+function squadStarts(a: Cell, b: Cell, c: Cell): Partial<Record<UnitId, Cell>> {
   const at: Record<Squad, Cell> = { A: a, B: b, C: c };
-  return Object.fromEntries(UNIT_IDS.map((id) => [id, CARDS[id].squad ? at[CARDS[id].squad!] : marksman])) as Record<UnitId, Cell>;
+  return Object.fromEntries(
+    UNIT_IDS.filter((id) => (START_DECK[id] ?? 0) > 0).map((id) => [id, at[CARDS[id].squad!]]),
+  ) as Partial<Record<UnitId, Cell>>;
 }
 
 function makeScenario(def: {
@@ -328,7 +334,7 @@ function makeScenario(def: {
   blurb: string;
   map: string[];
   objectives: Array<[col: number, row: number, value: number]>;
-  starts: Record<UnitId, [col: number, row: number]>;
+  starts: Partial<Record<UnitId, Cell>>;
   spawn: [col: number, row: number];
   target: number;
 }): Scenario {
@@ -338,7 +344,10 @@ function makeScenario(def: {
   const objectives: Record<number, number> = {};
   for (const [c, r, v] of def.objectives) objectives[r * cols + c] = v;
   const starts = {} as Record<UnitId, number>;
-  for (const id of UNIT_IDS) starts[id] = def.starts[id][1] * cols + def.starts[id][0];
+  for (const id of UNIT_IDS) {
+    const cell = def.starts[id];
+    starts[id] = cell ? cell[1] * cols + cell[0] : -1;
+  }
   const spawn = def.spawn[1] * cols + def.spawn[0];
   return { id: def.id, name: def.name, blurb: def.blurb, cols, rows, terrain, objectives, starts, spawn, target: def.target };
 }
@@ -365,7 +374,7 @@ export const SCENARIOS: Scenario[] = [
       [2, 4, 1],
     ],
     // Each squad starts together on one hex.
-    starts: squadStarts([1, 5], [3, 5], [5, 5], [2, 6]),
+    starts: squadStarts([1, 5], [3, 5], [5, 5]),
     spawn: [3, 6],
     target: 8,
   }),
@@ -388,7 +397,7 @@ export const SCENARIOS: Scenario[] = [
       [2, 2, 1],
       [2, 4, 1],
     ],
-    starts: squadStarts([1, 5], [2, 5], [3, 5], [1, 6]),
+    starts: squadStarts([1, 5], [2, 5], [3, 5]),
     spawn: [2, 6],
     target: 6,
   }),

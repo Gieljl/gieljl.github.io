@@ -29,9 +29,9 @@ export const newTutorialGame = (): GameState =>
     initiative: 0,
     stacks: [
       // You: round 1, then round 2.
-      ["captain", "pathA", "riflesA", "adjutantA", "marksman", "major", "heavyA", "riflesB"],
+      ["captain", "pathA", "riflesA", "adjutantA", "static", "major", "riflesB", "pathB"],
       // The computer: low initiative in round 1, so you go first.
-      ["heavyA", "heavyB", "marksman", "riflesA"],
+      ["static", "static", "riflesA", "pathA"],
     ],
   });
 
@@ -63,12 +63,12 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "Your force",
     focus: "map",
-    text: "You have three squads, A, B and C. Each squad has Rifles (✕), a Pathfinder (chevrons) and a Heavy (bars); the small letter on a token is its squad. Each squad starts together on one hex. The Marksman (crosshair) works alone.",
+    text: "You have three squads, A, B and C. Each squad has Rifles (✕), a Pathfinder (chevrons) and a Heavy (bars); the small letter on a token is its squad. The Marksman (crosshair) works alone. At the start only the Rifles and Pathfinders are on the map, each squad together on one hex. The Heavies and the Marksman wait in your reserve.",
   },
   {
     title: "Units and their cards",
     focus: "map",
-    text: "The dots under a token show how many cards of that unit are in your deck. Your deck is both your orders and your health: every hit a unit takes removes one of its cards. More cards wait in your reserve, for Reinforce.",
+    text: "The dots under a token show how many cards of that unit are in your deck. Your deck is both your orders and your health: every hit a unit takes removes one of its cards. You start with 1 card per unit; the rest waits in your reserve, for Reinforce. Your deck also holds 2 Static: dead cards with no action.",
   },
   {
     title: "Your hand",
@@ -133,9 +133,21 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "A new round",
     focus: "hand",
-    text: "Played cards went to your discard pile; when your deck runs out, the discard pile is shuffled into a new deck. You drew 4 new cards. Bid one of them: the card you need least is usually the best bid. Try the Marksman.",
-    card: "marksman",
+    text: "Played cards went to your discard pile; when your deck runs out, the discard pile is shuffled into a new deck. You drew 4 new cards, one of them a Static. Static can only be bid (initiative 1) or discarded, so bidding it costs you nothing. Bid the Static.",
+    card: "static",
     expect: (a) => a.t === "bid" && a.side === 0,
+  },
+  {
+    title: "Call in reinforcements",
+    card: "major",
+    acts: ["reinforce"],
+    text: "When it is your turn, tap the Major (initiative 9) and choose Reinforce: pick up to 3 cards from your reserve. Pick Heavy A and the Marksman: units that are off the board join at your spawn hex ⊕. Every card you pick goes to your discard pile, so it will come back to your hand after the next reshuffle.",
+    expect: played("reinforce", "major"),
+  },
+  {
+    title: "More cards, more strength",
+    focus: "map",
+    text: "Reinforcing is how your force grows: more cards of a unit means it acts more often and survives more hits. The Major can also Rally 2 instead: draw two cards and play them right away.",
   },
   {
     title: "How attacks work",
@@ -143,25 +155,19 @@ export const TUTORIAL: TutorialStep[] = [
   },
   {
     title: "Open fire",
-    card: "heavyA",
-    acts: ["shoot", "suppress"],
-    text: "When it is your turn, tap Heavy A and choose Barrage (2 dice) or Suppress (4 dice, a hit pins instead of hurting), then tap an enemy. The panel shows the defence and your chance before you confirm.",
-    expect: played(["shoot", "suppress"], "heavyA"),
+    card: "riflesB",
+    acts: ["shoot"],
+    text: "Tap Rifles B (or, if an enemy hit already took its card, any other unit) and choose Attack, then tap an enemy. The panel shows the defence and your chance before you confirm.",
+    // Any attack completes the step: Rifles B may have lost its only card to an enemy hit.
+    expect: played(["shoot", "suppress"]),
   },
   {
     title: "Hits and pins",
-    text: "A hit removes one of the target's cards for good: from its hand first, then its discard pile, then its deck. A unit with no cards left leaves the board until it is reinforced. A pinned unit must spend its next card to Recover.",
-  },
-  {
-    title: "The Major",
-    card: "major",
-    acts: ["reinforce", "rally"],
-    text: "The Major (initiative 9) is your strongest card. Reinforce 3 adds up to three cards of your choice from your reserve to your discard pile: more orders and more health. Rally 2 draws two cards you can play right away. Pick one.",
-    expect: played(["reinforce", "rally"], "major"),
+    text: "A hit removes one of the target's cards for good: from its hand first, then its discard pile, then its deck. A unit with no cards left leaves the board until it is reinforced. A Heavy's Suppress (4 dice) pins instead: a pinned unit must spend its next card to Recover.",
   },
   {
     title: "More orders",
-    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad. Rifles on a ★ objective can Capture it; your flag stays until an enemy squad takes it. A Pathfinder can Fix (remove a Static in your hand from the game and draw a card) or Conceal (give the enemy a Static from their supply). Static is a dead card: it can only be bid (initiative 1) or discarded. The Marksman shoots 3 dice and may move 1 hex without a path.",
+    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad. Rifles on a ★ objective can Capture it; your flag stays until an enemy squad takes it. A Pathfinder can Fix (remove a Static in your hand from the game and draw a card) or Conceal (give the enemy a Static from their supply). Static is a dead card: it can only be bid (initiative 1) or discarded. The Heavy fires a Barrage of 2 dice or Suppresses with 4. The Marksman shoots 3 dice and may move 1 hex without a path.",
   },
   {
     title: "Forces, log and replay",
