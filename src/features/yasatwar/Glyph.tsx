@@ -82,7 +82,7 @@ export function Glyph({ type, size = 24 }: { type: CardType; size?: number }) {
 /** Pathfinding mark: a hex the side's Pathfinder has opened for its other units. */
 export function PathMark({ x, y, color, title }: { x: number; y: number; color: string; title: string }) {
   return (
-    <g transform={`translate(${x} ${y})`} pointerEvents="none">
+    <g transform={`translate(${x} ${y}) scale(0.8)`} pointerEvents="none">
       <title>{title}</title>
       <circle r="7.5" fill={color} stroke="#10130f" strokeWidth="1.5" />
       <ellipse cx="-2.4" cy="1.6" rx="1.7" ry="3" fill="#fff" transform="rotate(-12 -2.4 1.6)" />

@@ -70,8 +70,8 @@ function TerrainArt({ terrain, x, y }: { terrain: string; x: number; y: number }
 
 const SPREAD: Array<Array<[number, number]>> = [
   [[0, 0]],
-  [[-17, 0], [17, 0]],
-  [[0, -11], [-19, 12], [19, 12]],
+  [[-15, 0], [15, 0]],
+  [[0, -10], [-16, 10], [16, 10]],
 ];
 
 export interface MapProps {
@@ -199,7 +199,7 @@ export function MapView(props: MapProps) {
     const group = byHex.get(u.hex)!;
     const n = Math.min(group.length, 3);
     const [dx, dy] = SPREAD[n - 1][group.indexOf(u) % n];
-    return { dx, dy, scale: n === 1 ? 1 : n === 2 ? 0.62 : 0.55 };
+    return { dx, dy, scale: n === 1 ? 0.88 : n === 2 ? 0.58 : 0.52 };
   };
 
   return (
@@ -239,16 +239,16 @@ export function MapView(props: MapProps) {
                 )}
                 {cover > 0 && (
                   <g pointerEvents="none">
-                    <rect x={x - 11} y={y + 23.5} width="22" height="12" rx="3" fill="#2b2a1e" />
-                    <text x={x} y={y + 33} className="yw-cover" textAnchor="middle">
+                    <rect x={x - 10} y={y + 18.5} width="20" height="11" rx="3" fill="#2b2a1e" />
+                    <text x={x} y={y + 27.2} className="yw-cover" textAnchor="middle">
                       +{cover}
                     </text>
                   </g>
                 )}
                 {value !== undefined && (
                   <g>
-                    <rect x={x - 15} y={y - 35} width="30" height="15" rx="7.5" fill={owner === undefined ? "#2b2a22" : SIDES[owner].color} stroke="#111" />
-                    <text x={x} y={y - 23.5} textAnchor="middle" className="yw-obj">
+                    <rect x={x - 12} y={y - 29} width="24" height="12" rx="6" fill={owner === undefined ? "#2b2a22" : SIDES[owner].color} stroke="#111" />
+                    <text x={x} y={y - 19.6} textAnchor="middle" className="yw-obj">
                       ★{value}
                     </text>
                   </g>
@@ -258,8 +258,8 @@ export function MapView(props: MapProps) {
                   .map((side) => (
                     <PathMark
                       key={side}
-                      x={x + 27}
-                      y={y + (side === 0 ? 15 : -15)}
+                      x={x + 21}
+                      y={y + (side === 0 ? 12 : -12)}
                       color={SIDES[side].color}
                       title={`${SIDES[side].name} path: scouted by their Pathfinder`}
                     />
@@ -282,7 +282,7 @@ export function MapView(props: MapProps) {
             return (
               <g key={`spawn-${side}`} pointerEvents="none">
                 <polygon points={hexPoints(x, y, S - 7)} fill="none" stroke={SIDES[side].color} strokeWidth="3" strokeDasharray="2 5" strokeLinecap="round" />
-                <g transform={`translate(${x - 24} ${y + 4})`}>
+                <g transform={`translate(${x - 21} ${y + 12}) scale(0.8)`}>
                   <title>{`${SIDES[side].name} spawn hex`}</title>
                   <circle r="9" fill={SIDES[side].color} stroke="#10130f" strokeWidth="1.5" />
                   <circle r="4.5" fill="none" stroke="#fff" strokeWidth="1.8" />
