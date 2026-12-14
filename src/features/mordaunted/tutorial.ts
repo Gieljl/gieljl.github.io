@@ -1,4 +1,4 @@
-// YasatWar tutorial: a short scripted match against the computer. A coach
+// Mordaunted tutorial: a short scripted match against the computer. A coach
 // box walks through the rules and the screen one step at a time. A step
 // either waits for "Next", for a specific action of the player, or for the
 // game to reach a certain point (for example the enemy finishing its turn).
@@ -68,7 +68,7 @@ const played = (act: ActionId | ActionId[], card?: CardType) => (a: Action, type
 
 export const TUTORIAL: TutorialStep[] = [
   {
-    title: "Welcome to YasatWar",
+    title: "Welcome to Mordaunted",
     text: `This tutorial plays a short battle against the computer and explains the rules as you go. You lead the ${SIDES[0].full}: the round tokens at the bottom of the map. The ${SIDES[1].full} are the square tokens at the top.`,
   },
   {

@@ -15,7 +15,7 @@ const play = (state: GameState, maxSteps = 5000) => {
   return state;
 };
 
-describe("yasatwar hex grid", () => {
+describe("mordaunted hex grid", () => {
   const sc = getScenario("crossroads");
   it("has symmetric neighbours and distances", () => {
     for (let h = 0; h < sc.cols * sc.rows; h++) {
@@ -39,7 +39,7 @@ describe("yasatwar hex grid", () => {
   });
 });
 
-describe("yasatwar engine", () => {
+describe("mordaunted engine", () => {
   it("deals four cards and waits for both bids", () => {
     let s = newGame("crossroads", 1);
     expect(s.phase).toBe("bid");
@@ -383,7 +383,7 @@ describe("yasatwar engine", () => {
   });
 });
 
-describe("yasatwar faction themes", () => {
+describe("mordaunted faction themes", () => {
   it("gives both sides the same rules under their own names", () => {
     for (const type of CARD_TYPES) {
       const [a, b] = [cardDef(type, 0), cardDef(type, 1)];

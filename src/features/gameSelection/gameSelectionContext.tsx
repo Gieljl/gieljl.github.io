@@ -1,9 +1,11 @@
 import * as React from "react";
 
-export type ActiveGame = "yasat" | "regicide" | "flip7" | "yasatwar";
+export type ActiveGame = "yasat" | "regicide" | "flip7" | "mordaunted";
 
-/** YasatWar is also reachable directly at this path. */
-export const YASATWAR_PATH = "/yasatwar";
+/** Mordaunted also opens directly at this path. */
+export const MORDAUNTED_PATH = "/mordaunted";
+/** Earlier addresses of the game: they still open it, and are rewritten to MORDAUNTED_PATH. */
+export const MORDAUNTED_OLD_PATHS = ["/yasatwar"];
 
 export interface GameDefinition {
   id: ActiveGame;
@@ -38,9 +40,9 @@ export const GAMES: Record<ActiveGame, GameDefinition> = {
     lightColor: "#1B3A8A",
     tagline: "Press your luck — first to 200.",
   },
-  yasatwar: {
-    id: "yasatwar",
-    label: "YasatWar",
+  mordaunted: {
+    id: "mordaunted",
+    label: "Mordaunted",
     darkColor: "#e9c46a",
     lightColor: "#8a6a12",
     tagline: "Elves and Men against the Shadow: a deck-building battle.",

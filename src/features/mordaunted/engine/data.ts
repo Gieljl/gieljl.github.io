@@ -1,4 +1,4 @@
-// YasatWar: static game data: card definitions, the two factions' themes,
+// Mordaunted: static game data: card definitions, the two factions' themes,
 // terrain, scenarios and hex-grid maths. Everything here is plain data so the
 // same module can be shared by the browser and (later) an online game server.
 

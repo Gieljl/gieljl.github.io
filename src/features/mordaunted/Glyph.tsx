@@ -251,7 +251,7 @@ export function PathMark({ x, y, side, color, title }: { x: number; y: number; s
 }
 
 /** The game's emblem: a sword inside a hex. */
-export function YasatWarLogo({ size = 40 }: { size?: number }) {
+export function MordauntedLogo({ size = 40 }: { size?: number }) {
   return (
     <svg viewBox="0 0 40 40" width={size} height={size} aria-hidden="true">
       <path d="M20 3l14.7 8.5v17L20 37 5.3 28.5v-17z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />

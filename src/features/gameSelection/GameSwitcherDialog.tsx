@@ -21,7 +21,7 @@ import { useRegicide } from "../regicide/RegicideContext";
 import { useFlip7 } from "../flip7/Flip7Context";
 import { RegicideLogo } from "../regicide/RegicideLogo";
 import { Flip7Logo } from "../flip7/Flip7Logo";
-import { YasatWarLogo } from "../yasatwar/Glyph";
+import { MordauntedLogo } from "../mordaunted/Glyph";
 
 interface Props {
   open: boolean;
@@ -32,7 +32,7 @@ const ICONS: Record<ActiveGame, React.ReactNode> = {
   yasat: <StyleIcon sx={{ fontSize: 40 }} />,
   regicide: <RegicideLogo size={40} />,
   flip7: <Flip7Logo size={40} />,
-  yasatwar: <YasatWarLogo size={40} />,
+  mordaunted: <MordauntedLogo size={40} />,
 };
 
 export const GameSwitcherDialog: React.FC<Props> = ({ open, onClose }) => {

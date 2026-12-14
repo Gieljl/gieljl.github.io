@@ -1,4 +1,4 @@
-// YasatWar rules engine.
+// Mordaunted rules engine.
 //
 // The engine is a pure reducer: applyAction(state, action) returns a new,
 // JSON-serialisable state. All randomness comes from a seed stored in the

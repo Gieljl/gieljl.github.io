@@ -45,17 +45,19 @@ import { RegicideProvider, useRegicide } from "./features/regicide/RegicideConte
 import { RegicideGame } from "./features/regicide/RegicideGame";
 import { Flip7Provider, useFlip7 } from "./features/flip7/Flip7Context";
 import { Flip7Game } from "./features/flip7/Flip7Game";
-import { YasatWarGame } from "./features/yasatwar/YasatWarGame";
+import { MordauntedGame } from "./features/mordaunted/MordauntedGame";
 import {
   ActiveGame,
   GAMES,
   GameSelectionProvider,
-  YASATWAR_PATH,
+  MORDAUNTED_OLD_PATHS,
+  MORDAUNTED_PATH,
   useGameSelection,
 } from "./features/gameSelection/gameSelectionContext";
 
-const isYasatWarPath = () =>
-  window.location.pathname.replace(/\/+$/, "") === YASATWAR_PATH;
+const currentPath = () => window.location.pathname.replace(/\/+$/, "");
+const isMordauntedPath = () =>
+  currentPath() === MORDAUNTED_PATH || MORDAUNTED_OLD_PATHS.includes(currentPath());
 
 const ColorModeContext = React.createContext({ toggleColorMode: () => {} });
 
@@ -143,9 +145,9 @@ function App() {
     }
   }, [validRender]);
 
-  // YasatWar is a full-screen game with its own menu: no app bar around it.
-  if (activeGame === "yasatwar") {
-    return <YasatWarGame onExit={() => setActiveGame("yasat")} />;
+  // Mordaunted is a full-screen game with its own menu: no app bar around it.
+  if (activeGame === "mordaunted") {
+    return <MordauntedGame onExit={() => setActiveGame("yasat")} />;
   }
 
   return (
@@ -291,20 +293,26 @@ function App() {
 export default function ToggleColorMode() {
   const [mode, setMode] = React.useState<"light" | "dark">("dark");
   const [activeGame, setActiveGameState] = React.useState<ActiveGame>(() =>
-    isYasatWarPath() ? "yasatwar" : "yasat"
+    isMordauntedPath() ? "mordaunted" : "yasat"
   );
-  // Keep the address bar in step: /yasatwar opens YasatWar directly.
+  // Keep the address bar in step: /mordaunted opens Mordaunted directly.
   const setActiveGame = React.useCallback((game: ActiveGame) => {
-    const path = game === "yasatwar" ? YASATWAR_PATH : "/";
-    if (isYasatWarPath() !== (game === "yasatwar")) {
+    const path = game === "mordaunted" ? MORDAUNTED_PATH : "/";
+    if (isMordauntedPath() !== (game === "mordaunted")) {
       window.history.pushState(null, "", path);
     }
     setActiveGameState(game);
   }, []);
   React.useEffect(() => {
+    // An old address of the game (/yasatwar) moves to the current one.
+    if (MORDAUNTED_OLD_PATHS.includes(currentPath())) {
+      window.history.replaceState(null, "", MORDAUNTED_PATH + window.location.search + window.location.hash);
+    }
+  }, []);
+  React.useEffect(() => {
     const onPop = () =>
       setActiveGameState((current) =>
-        isYasatWarPath() ? "yasatwar" : current === "yasatwar" ? "yasat" : current
+        isMordauntedPath() ? "mordaunted" : current === "mordaunted" ? "yasat" : current
       );
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);

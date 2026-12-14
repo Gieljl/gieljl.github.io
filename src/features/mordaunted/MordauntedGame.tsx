@@ -1,5 +1,5 @@
 import * as React from "react";
-import "./yasatwar.css";
+import "./mordaunted.css";
 import {
   ActionId,
   CARDS,
@@ -48,7 +48,7 @@ import {
   unitOf,
 } from "./engine/engine";
 import { aiAction } from "./engine/ai";
-import { Glyph, YasatWarLogo } from "./Glyph";
+import { Glyph, MordauntedLogo } from "./Glyph";
 import { MapView } from "./MapView";
 import { TUTORIAL, TutorialStep, cardTypeOf, newTutorialGame } from "./tutorial";
 
@@ -70,7 +70,7 @@ const commit = (prev: Saved, action: Action): Saved => ({
   actions: [...prev.actions, action],
 });
 
-const STORAGE_KEY = "yasatwar:v6";
+const STORAGE_KEY = "mordaunted:v1";
 
 function loadSaved(): Saved | null {
   try {
@@ -90,17 +90,17 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 function Modal({ title, onClose, children, wide }: { title: string; onClose?: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="yw-backdrop" onClick={onClose}>
-      <div className={wide ? "yw-modal yw-modal-wide" : "yw-modal"} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+    <div className="md-backdrop" onClick={onClose}>
+      <div className={wide ? "md-modal md-modal-wide" : "md-modal"} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <header>
           <h2>{title}</h2>
           {onClose && (
-            <button className="yw-icon" onClick={onClose} aria-label="Close">
+            <button className="md-icon" onClick={onClose} aria-label="Close">
               ✕
             </button>
           )}
         </header>
-        <div className="yw-modal-body">{children}</div>
+        <div className="md-modal-body">{children}</div>
       </div>
     </div>
   );
@@ -110,19 +110,19 @@ function CardFace({ card, side, selected, tag, dim, hint, onClick }: { card: Car
   const def = cardDef(card.type, side);
   return (
     <button
-      className={`yw-card yw-role-${def.role}${selected ? " yw-card-sel" : ""}${dim ? " yw-card-dim" : ""}${hint ? " yw-card-hint" : ""}`}
+      className={`md-card md-role-${def.role}${selected ? " md-card-sel" : ""}${dim ? " md-card-dim" : ""}${hint ? " md-card-hint" : ""}`}
       style={{ "--side": SIDES[side].color } as React.CSSProperties}
       onClick={onClick}
       aria-pressed={selected}
       aria-label={`${def.name}, initiative ${def.initiative}`}
     >
-      <span className="yw-init">{def.initiative}</span>
-      <span className="yw-card-glyph">
+      <span className="md-init">{def.initiative}</span>
+      <span className="md-card-glyph">
         <Glyph type={card.type} side={side} size={30} />
       </span>
-      <span className="yw-card-name">{def.name}</span>
-      <span className="yw-card-acts">{def.actions.map((a) => a.name).join(" · ") || "No action"}</span>
-      {tag && <span className="yw-card-tag">{tag}</span>}
+      <span className="md-card-name">{def.name}</span>
+      <span className="md-card-acts">{def.actions.map((a) => a.name).join(" · ") || "No action"}</span>
+      {tag && <span className="md-card-tag">{tag}</span>}
     </button>
   );
 }
@@ -130,8 +130,8 @@ function CardFace({ card, side, selected, tag, dim, hint, onClick }: { card: Car
 function CardInfo({ type, side }: { type: CardType; side: Side }) {
   const def = cardDef(type, side);
   return (
-    <div className="yw-info">
-      <p className="yw-muted">
+    <div className="md-info">
+      <p className="md-muted">
         Initiative {def.initiative}
         {def.role === "unit" ? ` · armour ${ARMOR[type as UnitId]}` : ""} · {def.blurb}
       </p>
@@ -150,7 +150,7 @@ function CardInfo({ type, side }: { type: CardType; side: Side }) {
 function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInfo: (t: CardType, side: Side) => void }) {
   const sc = getScenario(game.scenarioId);
   return (
-    <div className="yw-forces">
+    <div className="md-forces">
       {[viewer, other(viewer)].map((side) => {
         const p = game.players[side];
         const mine = side === viewer;
@@ -159,7 +159,7 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
             <h3 style={{ color: SIDES[side].light }}>
               {SIDES[side].name} {mine ? "(you)" : "(enemy)"}
             </h3>
-            <p className="yw-muted">
+            <p className="md-muted">
               Controls {p.vp} of {totalVp(sc)} VP (goal {sc.target})
               {mine ? ` · deck ${p.deck.length} · discard ${p.discard.length} · played ${p.played.length}` : ` · ${p.hand.length} in hand`}
             </p>
@@ -177,18 +177,18 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
                   const inPlay = strength(game, side, type);
                   const off = CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0;
                   return (
-                    <tr key={type} className={off ? "yw-off" : undefined} onClick={() => onInfo(type, side)}>
+                    <tr key={type} className={off ? "md-off" : undefined} onClick={() => onInfo(type, side)}>
                       <td>
-                        <span className="yw-chip" style={{ background: SIDES[side].color }}>
+                        <span className="md-chip" style={{ background: SIDES[side].color }}>
                           <Glyph type={type} side={side} size={18} />
                         </span>
                         {cardDef(type, side).name}
                       </td>
                       <td>
                         {inPlay}
-                        {off && <span className="yw-off-tag" title="Off the board: reinforce to return at the camp">off</span>}
+                        {off && <span className="md-off-tag" title="Off the board: reinforce to return at the camp">off</span>}
                       </td>
-                      <td className={p.reserve[type] > 0 ? "yw-reserve" : undefined}>
+                      <td className={p.reserve[type] > 0 ? "md-reserve" : undefined}>
                         {p.reserve[type]}
                       </td>
                       <td>{p.lost[type]}</td>
@@ -211,7 +211,7 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
 /** The initiative token: its holder goes first and wins tied bids. */
 function InitToken() {
   return (
-    <span className="yw-init-token" title="Initiative token: goes first and wins tied bids" aria-label="has the initiative token">
+    <span className="md-init-token" title="Initiative token: goes first and wins tied bids" aria-label="has the initiative token">
       ⚑
     </span>
   );
@@ -219,13 +219,13 @@ function InitToken() {
 
 function LogList({ game }: { game: GameState }) {
   return (
-    <ol className="yw-log">
+    <ol className="md-log">
       {game.log
         .slice(-60)
         .reverse()
         .map((entry, i) => (
           <li key={game.log.length - i} style={entry.side === null ? undefined : { borderColor: SIDES[entry.side].color }}>
-            <span className="yw-muted">R{entry.round}</span> {entry.text}
+            <span className="md-muted">R{entry.round}</span> {entry.text}
           </li>
         ))}
     </ol>
@@ -252,13 +252,13 @@ function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
       <span>
         <b style={{ color: SIDES[ev.side].light }}>{SIDES[ev.side].name} {cardDef(ev.unit, ev.side).name}</b>: {actName(ev.unit, ev.suppress ? "suppress" : "shoot", ev.side)} at {cardDef(ev.target, other(ev.side)).name}
       </span>
-      <span className="yw-dice" aria-label={rolling ? "Rolling" : `Rolled ${ev.rolls.join(", ")}`}>
+      <span className="md-dice" aria-label={rolling ? "Rolling" : `Rolled ${ev.rolls.join(", ")}`}>
         {(rolling ? faces : ev.rolls).map((r, i) => (
-          <i key={i} className={rolling ? "yw-die yw-die-rolling" : isHit(r, ev.need) ? "yw-die yw-die-hit" : "yw-die"}>{r}</i>
+          <i key={i} className={rolling ? "md-die md-die-rolling" : isHit(r, ev.need) ? "md-die md-die-hit" : "md-die"}>{r}</i>
         ))}
-        <span className="yw-muted">need {ev.need}+ or 0</span>
+        <span className="md-muted">need {ev.need}+ or 0</span>
       </span>
-      <b className={rolling ? "yw-muted" : ev.result === "miss" ? "yw-miss" : "yw-hit"}>{rolling ? "Rolling…" : label}</b>
+      <b className={rolling ? "md-muted" : ev.result === "miss" ? "md-miss" : "md-hit"}>{rolling ? "Rolling…" : label}</b>
     </>
   );
 }
@@ -275,33 +275,33 @@ function ReinforceDialog({ game, side, title, max, pool, onConfirm, onClose }: {
   const blocked = (t: CardType) => isOff(t) && count(t) === 0 && returning >= room;
   return (
     <Modal title={`${title}: pick up to ${max}`} onClose={onClose} wide>
-      <p className="yw-muted">
+      <p className="md-muted">
         Picked cards go to your discard pile and join your deck at the next reshuffle. More cards of a unit means it acts more often and survives more hits. A unit that is off the board returns at your camp (the tent mark).
       </p>
-      <div className="yw-pick-list">
+      <div className="md-pick-list">
         {types.map((type) => {
           const def = cardDef(type, side);
           const n = count(type);
           return (
-            <div key={type} className={n ? "yw-pick yw-pick-on" : "yw-pick"}>
-              <span className="yw-chip yw-chip-lg" style={{ background: SIDES[side].color }}>
+            <div key={type} className={n ? "md-pick md-pick-on" : "md-pick"}>
+              <span className="md-chip md-chip-lg" style={{ background: SIDES[side].color }}>
                 <Glyph type={type} side={side} size={26} />
               </span>
-              <div className="yw-pick-text">
+              <div className="md-pick-text">
                 <b>
-                  {def.name} <span className="yw-muted">· initiative {def.initiative}</span>
+                  {def.name} <span className="md-muted">· initiative {def.initiative}</span>
                 </b>
                 <span>{def.actions.map((a) => a.name).join(" · ")}</span>
-                <span className="yw-muted">
+                <span className="md-muted">
                   In play {strength(game, side, type)} · reserve {p.reserve[type] - n}
                 </span>
                 {CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0 && (
-                  <span className="yw-return">
+                  <span className="md-return">
                     {blocked(type) ? "Off the board: no room left at your camp this time" : "Off the board: returns at your camp"}
                   </span>
                 )}
               </div>
-              <div className="yw-stepper">
+              <div className="md-stepper">
                 <button onClick={() => setPicks((ps) => { const i = ps.indexOf(type); return ps.filter((_, j) => j !== i); })} disabled={!n} aria-label={`Remove ${def.name}`}>
                   −
                 </button>
@@ -314,11 +314,11 @@ function ReinforceDialog({ game, side, title, max, pool, onConfirm, onClose }: {
           );
         })}
       </div>
-      <div className="yw-row">
-        <button className="yw-btn" onClick={onClose}>
+      <div className="md-row">
+        <button className="md-btn" onClick={onClose}>
           Back
         </button>
-        <button className="yw-btn yw-primary" disabled={!picks.length} onClick={() => onConfirm(picks)}>
+        <button className="md-btn md-primary" disabled={!picks.length} onClick={() => onConfirm(picks)}>
           Add {picks.length} card{picks.length === 1 ? "" : "s"}
         </button>
       </div>
@@ -342,7 +342,7 @@ const cardsOf = (type: CardType) => (START_DECK[type] ?? 0) + (START_RESERVE[typ
 function Rules() {
   const look = (l: Parameters<typeof lookName>[0]) => both(lookName(l, 0), lookName(l, 1));
   return (
-    <div className="yw-rules">
+    <div className="md-rules">
       <p>
         The {SIDES[0].full} and the {SIDES[1].full} fight over the objectives of a small vale. Both sides play by exactly the same rules; only their names and looks differ. Your deck of cards is both your orders and the strength of your host.
       </p>
@@ -386,7 +386,7 @@ function Rules() {
           <li key={t.name}><b>{t.name}:</b> {t.note}</li>
         ))}
       </ul>
-      <p className="yw-muted">{TERRAIN.water.name} (marked ⦸) cannot be entered; cross it at a bridge. Up to three units of each side can share a hex, enemies included. A hex with enemy units stops your move there; it never blocks an attack.</p>
+      <p className="md-muted">{TERRAIN.water.name} (marked ⦸) cannot be entered; cross it at a bridge. Up to three units of each side can share a hex, enemies included. A hex with enemy units stops your move there; it never blocks an attack.</p>
       <h3>Replay</h3>
       <p>Tap ⟲ Replay on the map to step back through every action of the battle, then return to the live game.</p>
     </div>
@@ -398,27 +398,27 @@ function Coach({ step, index, compact, onNext, onSkip, onEnd }: { step: Tutorial
   const waits = !!(step.expect || step.when);
   const last = index === TUTORIAL.length - 1;
   return (
-    <section className={compact ? "yw-coach yw-coach-compact" : "yw-coach"} aria-live="polite" aria-label="Tutorial">
+    <section className={compact ? "md-coach md-coach-compact" : "md-coach"} aria-live="polite" aria-label="Tutorial">
       <header>
-        <span className="yw-muted">
+        <span className="md-muted">
           Tutorial · step {index + 1} of {TUTORIAL.length}
         </span>
-        <button className="yw-link" onClick={onEnd}>
+        <button className="md-link" onClick={onEnd}>
           End tutorial
         </button>
       </header>
       <h3>{step.title}</h3>
       <p>{step.text}</p>
-      <div className="yw-row">
+      <div className="md-row">
         {waits ? (
           <>
-            <em className="yw-muted">{step.expect ? "Do this to continue." : "Wait for it…"}</em>
-            <button className="yw-btn" onClick={onSkip}>
+            <em className="md-muted">{step.expect ? "Do this to continue." : "Wait for it…"}</em>
+            <button className="md-btn" onClick={onSkip}>
               Skip step
             </button>
           </>
         ) : (
-          <button className="yw-btn yw-primary" onClick={last ? onEnd : onNext}>
+          <button className="md-btn md-primary" onClick={last ? onEnd : onNext}>
             {last ? "Finish tutorial" : "Next"}
           </button>
         )}
@@ -431,50 +431,50 @@ function Setup({ onStart, onTutorial, onExit, canResume, onResume }: { onStart: 
   const [scenario, setScenario] = React.useState(SCENARIOS[0].id);
   const [mode, setMode] = React.useState<Mode>("ai");
   return (
-    <div className="yw-setup">
-      <div className="yw-setup-card">
+    <div className="md-setup">
+      <div className="md-setup-card">
         <h1>
-          <YasatWarLogo size={44} /> YasatWar
+          <MordauntedLogo size={44} /> Mordaunted
         </h1>
-        <p className="yw-tagline">Elves and Men against the armies of the Shadow</p>
-        <p className="yw-muted">A deck-building battle for two. Bid for initiative, give your orders, hold the objectives.</p>
+        <p className="md-tagline">Elves and Men against the armies of the Shadow</p>
+        <p className="md-muted">A deck-building battle for two. Bid for initiative, give your orders, hold the objectives.</p>
         {canResume && (
-          <button className="yw-btn yw-primary yw-block" onClick={onResume}>
+          <button className="md-btn md-primary md-block" onClick={onResume}>
             Continue saved battle
           </button>
         )}
         <h3>Battlefield</h3>
-        <div className="yw-choices">
+        <div className="md-choices">
           {SCENARIOS.map((s) => (
-            <button key={s.id} className={s.id === scenario ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setScenario(s.id)} aria-pressed={s.id === scenario}>
+            <button key={s.id} className={s.id === scenario ? "md-choice md-choice-on" : "md-choice"} onClick={() => setScenario(s.id)} aria-pressed={s.id === scenario}>
               <b>{s.name}</b>
               <span>{s.blurb}</span>
-              <span className="yw-muted">Control {s.target} of {totalVp(s)} VP at the end of a round</span>
+              <span className="md-muted">Control {s.target} of {totalVp(s)} VP at the end of a round</span>
             </button>
           ))}
         </div>
         <h3>Opponent</h3>
-        <div className="yw-choices">
-          <button className={mode === "ai" ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setMode("ai")} aria-pressed={mode === "ai"}>
+        <div className="md-choices">
+          <button className={mode === "ai" ? "md-choice md-choice-on" : "md-choice"} onClick={() => setMode("ai")} aria-pressed={mode === "ai"}>
             <b>Computer</b>
             <span>You command the {SIDES[0].full} against the {SIDES[1].full}, played by the computer.</span>
           </button>
-          <button className={mode === "hotseat" ? "yw-choice yw-choice-on" : "yw-choice"} onClick={() => setMode("hotseat")} aria-pressed={mode === "hotseat"}>
+          <button className={mode === "hotseat" ? "md-choice md-choice-on" : "md-choice"} onClick={() => setMode("hotseat")} aria-pressed={mode === "hotseat"}>
             <b>Pass and play</b>
             <span>Two players share this device: one leads the {SIDES[0].name}, the other the {SIDES[1].name}.</span>
           </button>
-          <button className="yw-choice" disabled>
+          <button className="md-choice" disabled>
             <b>Online (coming soon)</b>
             <span>Turn-based with 1 to 3 days per turn and notifications.</span>
           </button>
         </div>
-        <button className="yw-btn yw-primary yw-block" onClick={() => onStart(scenario, mode)}>
+        <button className="md-btn md-primary md-block" onClick={() => onStart(scenario, mode)}>
           {canResume ? "Start new battle" : "Start battle"}
         </button>
-        <button className="yw-btn yw-block yw-tut-start" onClick={onTutorial}>
-          New to YasatWar? Play the tutorial
+        <button className="md-btn md-block md-tut-start" onClick={onTutorial}>
+          New to Mordaunted? Play the tutorial
         </button>
-        <button className="yw-btn yw-block" onClick={onExit}>
+        <button className="md-btn md-block" onClick={onExit}>
           ← Back to yasat.nl
         </button>
       </div>
@@ -484,7 +484,7 @@ function Setup({ onStart, onTutorial, onExit, canResume, onResume }: { onStart: 
 
 // ------------------------------------------------------------ main screen
 
-export function YasatWarGame({ onExit }: { onExit: () => void }) {
+export function MordauntedGame({ onExit }: { onExit: () => void }) {
   const [saved, setSaved] = React.useState<Saved | null>(loadSaved);
   const [inSetup, setInSetup] = React.useState(true);
   const [sel, setSel] = React.useState<number | null>(null);
@@ -583,7 +583,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
 
   if (!game || !saved || inSetup) {
     return (
-      <div className="yw-root">
+      <div className="md-root">
         <Setup
           canResume={!!game && game.phase !== "over"}
           onResume={() => setInSetup(false)}
@@ -631,7 +631,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   const tutIndex = saved.tutorial?.step ?? TUTORIAL.length;
   const tutStep = !inReplay && game.phase !== "over" ? TUTORIAL[tutIndex] : undefined;
   const lockCard = tutStep?.card && hand.some((c) => c.type === tutStep.card) ? tutStep.card : null;
-  const glow = (part: TutorialStep["focus"]) => (tutStep?.focus === part ? " yw-tut-glow" : "");
+  const glow = (part: TutorialStep["focus"]) => (tutStep?.focus === part ? " md-tut-glow" : "");
   const setTutorial = (step: number, keepMark = true) =>
     setSaved((prev) => (prev?.tutorial ? { ...prev, tutorial: { step, mark: keepMark ? prev.tutorial.mark : prev.actions.length } } : prev));
   const options = (selCard ? cardOptions(game, viewer, selCard) : []).map((o) =>
@@ -740,16 +740,16 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     const value = sc.objectives[inspect];
     const owner = shown.flags[inspect];
     inspectBox = (
-      <div className="yw-inspect">
-        <button className="yw-icon" onClick={() => setInspect(null)} aria-label="Close">✕</button>
-        <b>{terrain.name}</b> <span className="yw-muted">{terrain.note}</span>
+      <div className="md-inspect">
+        <button className="md-icon" onClick={() => setInspect(null)} aria-label="Close">✕</button>
+        <b>{terrain.name}</b> <span className="md-muted">{terrain.note}</span>
         {value !== undefined && (
           <div>★ Objective worth {value} VP · {owner === undefined ? "unclaimed" : `${SIDES[owner].name} banner: controlled by the ${SIDES[owner].name}`}</div>
         )}
         {here.map((unit) => (
           <div key={unit.side + unit.id}>
             <b style={{ color: SIDES[unit.side].light }}>{SIDES[unit.side].name} {cardDef(unit.id, unit.side).name}</b> · armour {ARMOR[unit.id]} · {strength(shown, unit.side, unit.id)} card(s) left{unit.pinned ? " · pinned" : ""}
-            <div className="yw-muted">{cardDef(unit.id, unit.side).actions.map((a) => a.name).join(" · ")}</div>
+            <div className="md-muted">{cardDef(unit.id, unit.side).actions.map((a) => a.name).join(" · ")}</div>
           </div>
         ))}
       </div>
@@ -769,13 +769,13 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         detail = (
           <>
             Target <b>{cardDef(target.id, foe).name}</b>: {o.dice} d10, need <b>{o.need}+</b> or a 0 · <b>{pct(o.chance)}</b> to {pendingAct === "suppress" ? "pin" : "hit"}
-            <span className="yw-muted">
+            <span className="md-muted">
               {" "}
               (armour {o.armor} + cover {o.cover} + distance {o.dist}
 )
             </span>
             {choices.length > 1 && (
-              <span className="yw-unit-pick">
+              <span className="md-unit-pick">
                 {choices.map((u) => (
                   <button key={u.id} aria-pressed={u.id === target.id} onClick={() => setChosenTarget(u.id)}>
                     {cardDef(u.id, foe).name} · {pct(attackOdds(game, actor, u, pendingAct as "shoot" | "suppress").chance)}
@@ -789,18 +789,18 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         const t = TERRAIN[sc.terrain[chosenHex]!];
         detail = (
           <>
-            Move {actor.id !== selUnit?.id ? `${cardDef(actor.id, viewer).name} ` : ""}{distance(sc, actor.hex, chosenHex)} hex to <b>{t.name}</b> <span className="yw-muted">({t.note})</span>
+            Move {actor.id !== selUnit?.id ? `${cardDef(actor.id, viewer).name} ` : ""}{distance(sc, actor.hex, chosenHex)} hex to <b>{t.name}</b> <span className="md-muted">({t.note})</span>
           </>
         );
       }
       body = (
-        <div className="yw-confirm">
+        <div className="md-confirm">
           <p>
             <b>{pending.spec.name}.</b> {detail}
           </p>
-          <div className="yw-row">
-            <button className="yw-btn" onClick={clearChoice}>Back</button>
-            <button className="yw-btn yw-primary" disabled={chosenHex === null} onClick={confirmHex}>
+          <div className="md-row">
+            <button className="md-btn" onClick={clearChoice}>Back</button>
+            <button className="md-btn md-primary" disabled={chosenHex === null} onClick={confirmHex}>
               Confirm {pending.spec.name.toLowerCase()}
             </button>
           </div>
@@ -810,11 +810,11 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       body = (
         <>
           {myTurn && (
-            <button className="yw-btn yw-primary yw-block" onClick={() => dispatch({ t: "bid", side: viewer, cardId: selCard.id })}>
+            <button className="md-btn md-primary md-block" onClick={() => dispatch({ t: "bid", side: viewer, cardId: selCard.id })}>
               Bid this card | initiative {selDef.initiative}
             </button>
           )}
-          <p className="yw-muted">
+          <p className="md-muted">
             A bid card is discarded without using its actions. The cards you keep are your orders this round. On a tie,{" "}
             {game.initiative === viewer ? "you keep" : `${SIDES[game.initiative].name} keeps`} the initiative token <InitToken /> and goes first.
           </p>
@@ -824,15 +824,15 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     } else if (!myTurn) {
       body = (
         <>
-          <p className="yw-muted">You can play this card when it is your turn.</p>
+          <p className="md-muted">You can play this card when it is your turn.</p>
           <CardInfo type={selCard.type} side={viewer} />
         </>
       );
     } else {
       body = (
-        <div className="yw-opts">
+        <div className="md-opts">
           {options.map((o) => (
-            <button key={o.key} className={o.act === "hold" ? "yw-opt yw-opt-hold" : "yw-opt"} disabled={!o.enabled} onClick={() => pickOption(o)}>
+            <button key={o.key} className={o.act === "hold" ? "md-opt md-opt-hold" : "md-opt"} disabled={!o.enabled} onClick={() => pickOption(o)}>
               <b>{o.spec.name}</b>
               <span>{o.spec.text}</span>
               {!o.enabled && <em>{o.reason}</em>}
@@ -842,16 +842,16 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       );
     }
     panel = (
-      <div className={pending ? "yw-panel yw-panel-slim" : "yw-panel"}>
+      <div className={pending ? "md-panel md-panel-slim" : "md-panel"}>
         <header>
-          <span className="yw-chip yw-chip-lg" style={{ background: SIDES[viewer].color }}>
+          <span className="md-chip md-chip-lg" style={{ background: SIDES[viewer].color }}>
             <Glyph type={selCard.type} side={viewer} size={24} />
           </span>
           <div>
             <b>{selDef.name}</b>
-            <span className="yw-muted"> · initiative {selDef.initiative}{selUnit ? ` · ${strength(game, viewer, selCard.type)} cards` : ""}{selUnit?.pinned ? " · pinned" : ""}</span>
+            <span className="md-muted"> · initiative {selDef.initiative}{selUnit ? ` · ${strength(game, viewer, selCard.type)} cards` : ""}{selUnit?.pinned ? " · pinned" : ""}</span>
           </div>
-          <button className="yw-icon" onClick={() => { setSel(null); clearChoice(); }} aria-label="Deselect card">✕</button>
+          <button className="md-icon" onClick={() => { setSel(null); clearChoice(); }} aria-label="Deselect card">✕</button>
         </header>
         {body}
       </div>
@@ -861,21 +861,21 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   const bidCard = game.phase === "bid" ? game.bids[viewer] : null;
 
   return (
-    <div className="yw-root yw-game">
-      <header className="yw-top">
-        <button className="yw-icon yw-menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menu" aria-expanded={menu}>☰</button>
-        <div className={`yw-score${glow("score")}`} aria-label="Victory points">
+    <div className="md-root md-game">
+      <header className="md-top">
+        <button className="md-icon md-menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menu" aria-expanded={menu}>☰</button>
+        <div className={`md-score${glow("score")}`} aria-label="Victory points">
           <b style={{ color: SIDES[0].light }}>
             {shown.initiative === 0 && <InitToken />}● {SIDES[0].name} {shown.players[0].vp}
           </b>
-          <span className="yw-muted" title={`Round ${shown.round} of at most ${ROUND_CAP}. Control ${sc.target} victory points at the end of a round to win.`}>R{shown.round} · goal {sc.target}/{totalVp(sc)}</span>
+          <span className="md-muted" title={`Round ${shown.round} of at most ${ROUND_CAP}. Control ${sc.target} victory points at the end of a round to win.`}>R{shown.round} · goal {sc.target}/{totalVp(sc)}</span>
           <b style={{ color: SIDES[1].light }}>
             {shown.players[1].vp} {SIDES[1].name} ■{shown.initiative === 1 && <InitToken />}
           </b>
         </div>
-        <button className={`yw-btn yw-forces-btn${glow("tools")}`} onClick={() => setDrawer(true)}>Forces</button>
+        <button className={`md-btn md-forces-btn${glow("tools")}`} onClick={() => setDrawer(true)}>Forces</button>
         {menu && (
-          <div className="yw-menu" onClick={() => setMenu(false)}>
+          <div className="md-menu" onClick={() => setMenu(false)}>
             <button onClick={onExit}>← Back to yasat.nl</button>
             <button onClick={() => setDialog("rules")}>How to play</button>
             <button onClick={() => setDrawer(true)}>Forces, reserve and log</button>
@@ -884,16 +884,16 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         )}
       </header>
 
-      <div className={`yw-prompt${myTurn ? " yw-prompt-me" : ""}`} style={{ "--side": SIDES[viewer].color } as React.CSSProperties}>
-        <ol className="yw-steps" aria-hidden="true">
+      <div className={`md-prompt${myTurn ? " md-prompt-me" : ""}`} style={{ "--side": SIDES[viewer].color } as React.CSSProperties}>
+        <ol className="md-steps" aria-hidden="true">
           {["Bid", "Orders", "Check"].map((label, i) => (
-            <li key={label} className={i === step ? "yw-step-on" : undefined}>{i + 1} {label}</li>
+            <li key={label} className={i === step ? "md-step-on" : undefined}>{i + 1} {label}</li>
           ))}
         </ol>
         <p aria-live="polite">{prompt}</p>
       </div>
 
-      <main className={`yw-main${glow("map")}`}>
+      <main className={`md-main${glow("map")}`}>
         <MapView
           state={shown}
           scenario={sc}
@@ -905,12 +905,12 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           onHexTap={onHexTap}
         />
         {rows.length > 0 && (
-          <div key={bannerKey} className="yw-banner" role="status">
+          <div key={bannerKey} className="md-banner" role="status">
             {rows}
           </div>
         )}
         {inspectBox}
-        <div className={`yw-tools${glow("tools")}`}>
+        <div className={`md-tools${glow("tools")}`}>
           <button
             onClick={() => {
               setSel(null);
@@ -924,29 +924,29 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           >
             {inReplay ? "Live" : "⟲ Replay"}
           </button>
-          <button className="yw-log-btn" onClick={() => setLogOpen(true)} aria-label="Battle log">
+          <button className="md-log-btn" onClick={() => setLogOpen(true)} aria-label="Battle log">
             ☰ Log
           </button>
         </div>
       </main>
 
       {inReplay ? (
-        <footer className="yw-bottom">
-          <div className="yw-replay">
+        <footer className="md-bottom">
+          <div className="md-replay">
             <p>
               Step {replayIndex + 1} of {replaySteps.length} · round {shown.round} ·{" "}
               <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {shown.players[0].vp}</b> :{" "}
               <b style={{ color: SIDES[1].light }}>{shown.players[1].vp} {SIDES[1].name}</b>
             </p>
-            <button className="yw-icon" onClick={() => setReplay(0)} aria-label="First step">⏮</button>
-            <button className="yw-icon" onClick={() => setReplay(Math.max(0, replayIndex - 1))} aria-label="Previous step">◀</button>
-            <button className="yw-icon" onClick={() => setReplay(Math.min(replaySteps.length - 1, replayIndex + 1))} aria-label="Next step">▶</button>
-            <button className="yw-icon" onClick={() => setReplay(replaySteps.length - 1)} aria-label="Last step">⏭</button>
-            <button className="yw-btn yw-primary" onClick={() => setReplay(null)}>Back to game</button>
+            <button className="md-icon" onClick={() => setReplay(0)} aria-label="First step">⏮</button>
+            <button className="md-icon" onClick={() => setReplay(Math.max(0, replayIndex - 1))} aria-label="Previous step">◀</button>
+            <button className="md-icon" onClick={() => setReplay(Math.min(replaySteps.length - 1, replayIndex + 1))} aria-label="Next step">▶</button>
+            <button className="md-icon" onClick={() => setReplay(replaySteps.length - 1)} aria-label="Last step">⏭</button>
+            <button className="md-btn md-primary" onClick={() => setReplay(null)}>Back to game</button>
           </div>
         </footer>
       ) : (
-      <footer className="yw-bottom">
+      <footer className="md-bottom">
         {tutStep && (
           <Coach
             step={tutStep}
@@ -958,8 +958,8 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           />
         )}
         {panel}
-        <div className={`yw-hand${glow("hand")}`} aria-label="Your hand">
-          <div className="yw-hand-label" style={{ color: SIDES[viewer].light }}>
+        <div className={`md-hand${glow("hand")}`} aria-label="Your hand">
+          <div className="md-hand-label" style={{ color: SIDES[viewer].light }}>
             <b>{SIDES[viewer].name}</b>
             <span>deck {me.deck.length}</span>
             <span>discard {me.discard.length}</span>
@@ -982,7 +982,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
               }}
             />
           ))}
-          {!hand.length && !bidCard && <p className="yw-muted yw-hand-empty">No cards in hand.</p>}
+          {!hand.length && !bidCard && <p className="md-muted md-hand-empty">No cards in hand.</p>}
         </div>
       </footer>
       )}
@@ -993,14 +993,14 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         </Modal>
       )}
 
-      <aside className={drawer ? "yw-side yw-side-open" : "yw-side"}>
+      <aside className={drawer ? "md-side md-side-open" : "md-side"}>
         <header>
           <h2>Forces</h2>
-          <button className="yw-icon yw-side-close" onClick={() => setDrawer(false)} aria-label="Close">✕</button>
+          <button className="md-icon md-side-close" onClick={() => setDrawer(false)} aria-label="Close">✕</button>
         </header>
         <Forces game={game} viewer={viewer} onInfo={(type, side) => setInfo({ type, side })} />
       </aside>
-      {drawer && <div className="yw-scrim" onClick={() => setDrawer(false)} />}
+      {drawer && <div className="md-scrim" onClick={() => setDrawer(false)} />}
 
       {reinforce && selCard && (
         <ReinforceDialog
@@ -1026,21 +1026,21 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       {dialog === "new" && (
         <Modal title="Start a new battle?" onClose={() => setDialog(null)}>
           <p>The current battle will be lost.</p>
-          <div className="yw-row">
-            <button className="yw-btn" onClick={() => setDialog(null)}>Keep playing</button>
-            <button className="yw-btn yw-primary" onClick={() => { setDialog(null); setSaved(null); localStorage.removeItem(STORAGE_KEY); setInSetup(true); }}>
+          <div className="md-row">
+            <button className="md-btn" onClick={() => setDialog(null)}>Keep playing</button>
+            <button className="md-btn md-primary" onClick={() => { setDialog(null); setSaved(null); localStorage.removeItem(STORAGE_KEY); setInSetup(true); }}>
               New battle
             </button>
           </div>
         </Modal>
       )}
       {needHandover && (
-        <div className="yw-backdrop yw-handover">
-          <div className="yw-modal">
-            <div className="yw-modal-body">
+        <div className="md-backdrop md-handover">
+          <div className="md-modal">
+            <div className="md-modal-body">
               <h2 style={{ color: SIDES[viewer].light }}>{SIDES[viewer].name}'s turn</h2>
               <p>Pass the device to the player of the {SIDES[viewer].full}. {game.phase === "bid" ? "Time to bid for initiative." : "Time to give orders."}</p>
-              <button className="yw-btn yw-primary yw-block" onClick={() => { setHandover(viewer); setSel(null); clearChoice(); }}>
+              <button className="md-btn md-primary md-block" onClick={() => { setHandover(viewer); setSel(null); clearChoice(); }}>
                 I lead the {SIDES[viewer].name}: show my hand
               </button>
             </div>
@@ -1052,10 +1052,10 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           <p>
             Final control: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {game.players[0].vp}</b> : <b style={{ color: SIDES[1].light }}>{game.players[1].vp} {SIDES[1].name}</b> after {game.round} rounds.
           </p>
-          <p className="yw-muted">{game.log[game.log.length - 1]?.text}</p>
-          <div className="yw-row">
-            <button className="yw-btn" onClick={onExit}>Back to yasat.nl</button>
-            <button className="yw-btn yw-primary" onClick={() => { setSaved(null); localStorage.removeItem(STORAGE_KEY); setInSetup(true); }}>
+          <p className="md-muted">{game.log[game.log.length - 1]?.text}</p>
+          <div className="md-row">
+            <button className="md-btn" onClick={onExit}>Back to yasat.nl</button>
+            <button className="md-btn md-primary" onClick={() => { setSaved(null); localStorage.removeItem(STORAGE_KEY); setInSetup(true); }}>
               New battle
             </button>
           </div>
@@ -1065,4 +1065,4 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   );
 }
 
-export default YasatWarGame;
+export default MordauntedGame;

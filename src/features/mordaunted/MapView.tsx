@@ -22,7 +22,7 @@ function TerrainArt({ terrain, x, y }: { terrain: string; x: number; y: number }
   switch (terrain) {
     case "woods":
       return (
-        <g className="yw-art" fill="#4f6b3a">
+        <g className="md-art" fill="#4f6b3a">
           {[[-17, -6], [15, -10], [-2, -22]].map(([dx, dy], i) => (
             <path key={i} d={`M${x + dx} ${y + dy - 8}l7 13h-14z`} />
           ))}
@@ -30,21 +30,21 @@ function TerrainArt({ terrain, x, y }: { terrain: string; x: number; y: number }
       );
     case "ridge":
       return (
-        <g className="yw-art" fill="none" stroke="#7a5a2c" strokeWidth="2">
+        <g className="md-art" fill="none" stroke="#7a5a2c" strokeWidth="2">
           <path d={`M${x - 24} ${y - 4}q24 -22 48 0`} />
           <path d={`M${x - 15} ${y + 6}q15 -14 30 0`} />
         </g>
       );
     case "ruins":
       return (
-        <g className="yw-art" fill="none" stroke="#55524a" strokeWidth="2">
+        <g className="md-art" fill="none" stroke="#55524a" strokeWidth="2">
           <path d={`M${x - 22} ${y - 2}v-12h12 M${x + 8} ${y - 18}h13v11 M${x - 6} ${y - 22}h8`} />
         </g>
       );
     case "water":
       return (
         <g pointerEvents="none">
-          <g className="yw-art" fill="none" stroke="#3f7396" strokeWidth="2" strokeLinecap="round">
+          <g className="md-art" fill="none" stroke="#3f7396" strokeWidth="2" strokeLinecap="round">
             {[-14, 14].map((dy) => (
               <path key={dy} d={`M${x - 20} ${y + dy}q5 -5 10 0t10 0t10 0t10 0`} />
             ))}
@@ -211,7 +211,7 @@ export function MapView(props: MapProps) {
   };
 
   return (
-    <div className="yw-map">
+    <div className="md-map">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
@@ -233,8 +233,8 @@ export function MapView(props: MapProps) {
             const owner = state.flags[hex] as Side | undefined;
             const isTarget = targetSet.has(hex);
             return (
-              <g key={hex} onClick={() => tap(hex)} className={isTarget ? "yw-hex yw-hex-target" : "yw-hex"}>
-                <polygon points={hexPoints(x, y, S - 1.5)} className={`yw-t-${terrain}`} />
+              <g key={hex} onClick={() => tap(hex)} className={isTarget ? "md-hex md-hex-target" : "md-hex"}>
+                <polygon points={hexPoints(x, y, S - 1.5)} className={`md-t-${terrain}`} />
                 <TerrainArt terrain={terrain} x={x} y={y} />
                 {value !== undefined && (
                   <polygon
@@ -248,7 +248,7 @@ export function MapView(props: MapProps) {
                 {cover > 0 && (
                   <g pointerEvents="none">
                     <rect x={x - 10} y={y + 18.5} width="20" height="11" rx="3" fill="#2b2a1e" />
-                    <text x={x} y={y + 27.2} className="yw-cover" textAnchor="middle">
+                    <text x={x} y={y + 27.2} className="md-cover" textAnchor="middle">
                       +{cover}
                     </text>
                   </g>
@@ -264,7 +264,7 @@ export function MapView(props: MapProps) {
                 {value !== undefined && (
                   <g>
                     <rect x={x - 12} y={y - 29} width="24" height="12" rx="6" fill={owner === undefined ? "#2b2a22" : SIDES[owner].color} stroke="#111" />
-                    <text x={x} y={y - 19.6} textAnchor="middle" className="yw-obj">
+                    <text x={x} y={y - 19.6} textAnchor="middle" className="md-obj">
                       ★{value}
                     </text>
                   </g>
@@ -284,12 +284,12 @@ export function MapView(props: MapProps) {
                 {isTarget && (
                   <polygon
                     points={hexPoints(x, y, S - 4)}
-                    className={targetKind === "attack" ? "yw-hl yw-hl-attack" : "yw-hl yw-hl-move"}
+                    className={targetKind === "attack" ? "md-hl md-hl-attack" : "md-hl md-hl-move"}
                   />
                 )}
-                {hex === focusHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-focus" />}
-                {hex === inspectHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-inspect" />}
-                {hex === chosenHex && <polygon points={hexPoints(x, y, S - 3)} className="yw-hl yw-hl-chosen" />}
+                {hex === focusHex && <polygon points={hexPoints(x, y, S - 3)} className="md-hl md-hl-focus" />}
+                {hex === inspectHex && <polygon points={hexPoints(x, y, S - 3)} className="md-hl md-hl-inspect" />}
+                {hex === chosenHex && <polygon points={hexPoints(x, y, S - 3)} className="md-hl md-hl-chosen" />}
               </g>
             );
           })}
@@ -312,7 +312,7 @@ export function MapView(props: MapProps) {
           })}
 
           {trail && (
-            <g key={ev!.n} className="yw-trail" pointerEvents="none">
+            <g key={ev!.n} className="md-trail" pointerEvents="none">
               <line
                 x1={trail.a.x}
                 y1={trail.a.y}
@@ -341,7 +341,7 @@ export function MapView(props: MapProps) {
               return (
                 <g
                   key={`${u.side}-${u.id}`}
-                  className="yw-token"
+                  className="md-token"
                   style={{ transform: `translate(${x}px, ${y}px) scale(${slot.scale})` }}
                   pointerEvents="none"
                 >
@@ -369,7 +369,7 @@ export function MapView(props: MapProps) {
                   {u.pinned && (
                     <g>
                       <rect x="6" y="-27" width="26" height="12" rx="3" fill="#ffd84a" stroke="#111" />
-                      <text x="19" y="-17.5" textAnchor="middle" className="yw-pin">
+                      <text x="19" y="-17.5" textAnchor="middle" className="md-pin">
                         PIN
                       </text>
                     </g>
@@ -380,7 +380,7 @@ export function MapView(props: MapProps) {
             })}
         </g>
       </svg>
-      <div className="yw-zoom">
+      <div className="md-zoom">
         <button onClick={() => zoomAt(W / 2, H / 2, 1.4)} aria-label="Zoom in">+</button>
         <button onClick={() => zoomAt(W / 2, H / 2, 1 / 1.4)} aria-label="Zoom out">−</button>
         <button onClick={() => setView({ x: 0, y: 0, k: 1 })} aria-label="Show whole map" disabled={view.k === 1}>

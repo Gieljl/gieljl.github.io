@@ -28,13 +28,13 @@ function serviceWorker(): Plugin {
     apply: "build",
     async writeBundle(options, bundle) {
       const outDir = options.dir ?? path.resolve(OUT_DIR);
-      // GitHub Pages has no SPA fallback: give /yasatwar its own copy of
-      // the app shell so the game opens on a direct visit.
-      mkdirSync(path.join(outDir, "yasatwar"), { recursive: true });
-      copyFileSync(
-        path.join(outDir, "index.html"),
-        path.join(outDir, "yasatwar", "index.html"),
-      );
+      // GitHub Pages has no SPA fallback: give /mordaunted (and its old
+      // address /yasatwar) its own copy of the app shell so the game opens
+      // on a direct visit.
+      for (const dir of ["mordaunted", "yasatwar"]) {
+        mkdirSync(path.join(outDir, dir), { recursive: true });
+        copyFileSync(path.join(outDir, "index.html"), path.join(outDir, dir, "index.html"));
+      }
       const manifest = Object.keys(bundle)
         .filter((file) => !file.endsWith(".map"))
         .sort()
