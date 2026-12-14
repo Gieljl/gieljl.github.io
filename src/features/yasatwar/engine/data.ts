@@ -116,9 +116,9 @@ const squadUnit = (kind: Exclude<UnitKind, "marksman">, squad: Squad): CardDef =
         type: `path${squad}`,
         short: `P${squad}`,
         initiative: 6,
-        blurb: `Scout of squad ${squad}. Opens paths for the other units, but exploring clogs your deck with Static.`,
+        blurb: `Scout of squad ${squad}. Opens paths for the other units and clogs the enemy deck with Static.`,
         actions: [
-          { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes, anywhere. Every hex it enters becomes a path. Opening new hexes adds 1 Static from your supply to your discard pile." },
+          { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes, anywhere. Every hex it enters becomes a path for your other units." },
           { id: "shoot", name: "Attack", dice: 1, text: "Attack any enemy unit with 1 d10." },
           { id: "fix", name: "Fix", n: 1, text: "Remove 1 Static in your hand from the game and draw 1 card." },
           { id: "conceal", name: "Conceal", n: 1, text: "Put 1 Static from the enemy's supply on the enemy's discard pile." },
@@ -210,7 +210,7 @@ export const CARDS: Record<CardType, CardDef> = {
     short: "~",
     initiative: 1,
     role: "dead",
-    blurb: "No unit and no actions. It clogs your deck when Pathfinders explore and when the enemy conceals. It can only be bid (initiative 1) or discarded; a Pathfinder's Fix removes it from the game.",
+    blurb: "No unit and no actions. It clogs your deck when an enemy Pathfinder conceals. It can only be bid (initiative 1) or discarded; a Pathfinder's Fix removes it from the game.",
     actions: [],
   },
 };

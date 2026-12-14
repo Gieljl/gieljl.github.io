@@ -208,9 +208,9 @@ describe("yasatwar engine", () => {
     // the route counts too: some hex between start and destination is now a path
     expect(next.paths[0].some((h) => distance(sc, h, dest) === 1 && distance(sc, h, pf.hex) === 1)).toBe(true);
     expect(next.paths[1]).not.toContain(dest);
-    // exploring costs 1 Static from your own supply
-    expect(next.players[0].reserve.static).toBe(9);
-    expect(next.players[0].discard.some((c) => c.type === "static")).toBe(true);
+    // exploring costs no Static
+    expect(next.players[0].reserve.static).toBe(10);
+    expect(next.players[0].discard.some((c) => c.type === "static")).toBe(false);
   });
 
   it("the Captain guides any friendly unit 1 hex along its paths", () => {

@@ -342,13 +342,13 @@ function Rules() {
       </ul>
       <p>Part of the unit cards start in your deck, the rest in your reserve, ready for Reinforce.</p>
       <h3>Pathfinding</h3>
-      <p>Pathfinders move freely; Rifles and Heavies may only enter hexes on your paths, marked with a footprint icon in your colour. The Marksman's Reposition+ does not need a path either, but it does not make one. You start with paths on your start hexes and your spawn hex; every hex a Pathfinder enters (its route included) joins them for good. Exploring has a price: each time a Pathfinder opens new hexes, 1 Static from your own supply goes to your discard pile.</p>
+      <p>Pathfinders move freely; Rifles and Heavies may only enter hexes on your paths, marked with a footprint icon in your colour. The Marksman's Reposition+ does not need a path either, but it does not make one. You start with paths on your start hexes and your spawn hex; every hex a Pathfinder enters (its route included) joins them for good.</p>
       <h3>Attacks</h3>
       <p>Roll the listed number of ten-sided dice (d10, numbered 0 to 9). A die hits when it rolls the target's defence or higher, and a 0 always hits, whatever the defence. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus the distance: count the hexes up to and including the defender's hex, not the attacker's own hex (adjacent is +1, two hexes away +2). Any enemy unit can be attacked: there is no range limit. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
       <h3>Spawn hex ⊕</h3>
       <p>Each side has a spawn hex at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
       <h3>Pinned and Static</h3>
-      <p>A pinned unit must spend its next card to recover. Each side has a supply of 10 Static cards. Static has no unit and no actions: it clogs your deck when your Pathfinders explore and when an enemy Pathfinder conceals. You can only bid it (initiative 1) or discard it, or remove it from your hand with a Pathfinder's Fix: it then leaves the game for good.</p>
+      <p>A pinned unit must spend its next card to recover. Each side has a supply of 10 Static cards. Static has no unit and no actions: it clogs your deck when an enemy Pathfinder conceals. You can only bid it (initiative 1) or discard it, or remove it from your hand with a Pathfinder's Fix: it then leaves the game for good.</p>
       <h3>Terrain</h3>
       <ul>
         {Object.values(TERRAIN).map((t) => (

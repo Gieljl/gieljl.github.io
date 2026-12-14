@@ -238,18 +238,10 @@ function scout(state: GameState, side: Side, from: number, to: number) {
       }
     }
   }
-  let opened = 0;
-  for (const hex of route) {
-    if (!state.paths[side].includes(hex)) {
-      state.paths[side].push(hex);
-      opened++;
-    }
-  }
-  // Exploring new ground clogs your own deck: 1 Static from your supply.
-  if (opened > 0) addStatic(state, side);
+  for (const hex of route) if (!state.paths[side].includes(hex)) state.paths[side].push(hex);
 }
 
-/** Move 1 Static from the side's supply to its discard pile. Returns false if the supply is empty. */
+/** Move 1 Static from the side's supply to its discard pile (Conceal). Returns false if the supply is empty. */
 function addStatic(state: GameState, side: Side): boolean {
   const p = state.players[side];
   if (p.reserve.static <= 0) return false;
