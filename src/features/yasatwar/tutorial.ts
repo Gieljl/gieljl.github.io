@@ -90,7 +90,7 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "Pathfinding",
     focus: "map",
-    text: "Look at the small footprint marks: those hexes are your paths. Pathfinders may enter any hex. Rifles and Heavies can only move over hexes on your paths. At the start that is just your deployment area.",
+    text: "Look at the small footprint marks: those hexes are your paths. Pathfinders may enter any hex. Rifles and Heavies can only move over hexes on your paths. At the start that is your start hexes and the ring of hexes around them.",
   },
   {
     title: "Scout the way",

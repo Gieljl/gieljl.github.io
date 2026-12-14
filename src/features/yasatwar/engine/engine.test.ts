@@ -313,6 +313,8 @@ describe("yasatwar engine", () => {
         const onBoard = u.id.startsWith("rifles") || u.id.startsWith("path");
         expect(u.hex >= 0).toBe(onBoard);
       }
+      // a ring of paths around the start: every Rifles squad can move at once
+      for (const q of ["A", "B", "C"]) expect(reachable(s, unitOf(s, side, `rifles${q}` as never), 1).length).toBeGreaterThan(0);
       // each squad's Rifles and Pathfinder share a hex
       for (const q of ["A", "B", "C"]) expect(unitOf(s, side, `rifles${q}` as never).hex).toBe(unitOf(s, side, `path${q}` as never).hex);
     }

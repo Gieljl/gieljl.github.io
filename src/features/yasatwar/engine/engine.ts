@@ -116,7 +116,8 @@ export interface GameState {
   winner: Side | null;
   /**
    * Pathfinding: per side, the hexes its units may enter. A side starts with
-   * its start and spawn hexes; every hex its Pathfinder enters is added.
+   * its start and spawn hexes and the hexes around them; every hex its
+   * Pathfinder enters is added.
    */
   paths: [number[], number[]];
   /** Ids of this round's bid cards: those were not played as orders. */
@@ -324,6 +325,13 @@ export function newGame(scenarioId: string, seed: number, options: SetupOptions 
     }
     const spawn = side === 0 ? sc.spawn : mirrorHex(sc, sc.spawn);
     if (!state.paths[side].includes(spawn)) state.paths[side].push(spawn);
+    // A ring of paths around the start and spawn hexes, so every unit can make
+    // its first moves before a Pathfinder has scouted further.
+    for (const hex of [...state.paths[side]]) {
+      for (const n of neighbors(sc, hex)) {
+        if (TERRAIN[sc.terrain[n]!].passable && !state.paths[side].includes(n)) state.paths[side].push(n);
+      }
+    }
   }
   state.initiative = rand(state) < 0.5 ? 0 : 1;
   if (options.initiative !== undefined) state.initiative = options.initiative;
