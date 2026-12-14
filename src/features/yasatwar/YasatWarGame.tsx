@@ -27,6 +27,7 @@ import {
   applyAction,
   attackOdds,
   cardOptions,
+  isHit,
   newGame,
   reinforceable,
   spawnHex,
@@ -223,10 +224,10 @@ function LogList({ game }: { game: GameState }) {
 function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
   const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const [rolling, setRolling] = React.useState(!reduce);
-  const [faces, setFaces] = React.useState(() => ev.rolls.map(() => 1 + Math.floor(Math.random() * DIE)));
+  const [faces, setFaces] = React.useState(() => ev.rolls.map(() => Math.floor(Math.random() * DIE)));
   React.useEffect(() => {
     if (!rolling) return;
-    const spin = window.setInterval(() => setFaces(ev.rolls.map(() => 1 + Math.floor(Math.random() * DIE))), 80);
+    const spin = window.setInterval(() => setFaces(ev.rolls.map(() => Math.floor(Math.random() * DIE))), 80);
     const stop = window.setTimeout(() => setRolling(false), 900);
     return () => {
       window.clearInterval(spin);
@@ -241,9 +242,9 @@ function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
       </span>
       <span className="yw-dice" aria-label={rolling ? "Rolling" : `Rolled ${ev.rolls.join(", ")}`}>
         {(rolling ? faces : ev.rolls).map((r, i) => (
-          <i key={i} className={rolling ? "yw-die yw-die-rolling" : r >= ev.need ? "yw-die yw-die-hit" : "yw-die"}>{r}</i>
+          <i key={i} className={rolling ? "yw-die yw-die-rolling" : isHit(r, ev.need) ? "yw-die yw-die-hit" : "yw-die"}>{r}</i>
         ))}
-        <span className="yw-muted">need {ev.need}+</span>
+        <span className="yw-muted">need {ev.need}+ or 0</span>
       </span>
       <b className={rolling ? "yw-muted" : ev.result === "miss" ? "yw-miss" : "yw-hit"}>{rolling ? "Rolling…" : label}</b>
     </>
@@ -335,7 +336,7 @@ function Rules() {
       <h3>Pathfinding</h3>
       <p>Your Pathfinder moves freely; every other unit may only enter hexes on your paths, marked with a footprint icon in your colour. You start with paths on your start hexes and your spawn hex; every hex your Pathfinder enters (its route included) joins them for good. Without a Pathfinder on the board, no new paths are opened.</p>
       <h3>Attacks</h3>
-      <p>Roll the listed number of ten-sided dice (d10). Any die that reaches the target's defence hits. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus 1 for every hex beyond the adjacent one. The Marksman ignores cover and range: it always needs armour +2. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
+      <p>Roll the listed number of ten-sided dice (d10, numbered 0 to 9). A die hits when it rolls the target's defence or higher, and a 0 always hits, whatever the defence. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus the distance: count the hexes up to and including the defender's hex, not the attacker's own hex (adjacent is +1, two hexes away +2). The Marksman ignores cover and distance: it always needs armour +2. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
       <h3>Spawn hex ⊕</h3>
       <p>Each side has a spawn hex at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
       <h3>Pinned and Static</h3>
@@ -657,10 +658,10 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         const o = attackOdds(game, actor, target, pendingAct as "shoot" | "suppress");
         detail = (
           <>
-            Target <b>{CARDS[target.id].name}</b>: {o.dice} d10, need <b>{o.need}+</b> · <b>{pct(o.chance)}</b> to {pendingAct === "suppress" ? "pin" : "hit"}
+            Target <b>{CARDS[target.id].name}</b>: {o.dice} d10, need <b>{o.need}+</b> or a 0 · <b>{pct(o.chance)}</b> to {pendingAct === "suppress" ? "pin" : "hit"}
             <span className="yw-muted">
               {" "}
-              (armour {o.armor} + cover {o.cover} + range {o.rangePenalty}
+              (armour {o.armor} + cover {o.cover} + distance {o.rangePenalty}
               {pendingAct === "suppress" ? " − 1 suppress" : ""}
               {actor.id === "sniper" ? ", marksman ignores cover" : ""})
             </span>

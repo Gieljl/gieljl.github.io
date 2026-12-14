@@ -361,9 +361,13 @@ export interface Odds {
   rangePenalty: number;
 }
 
+/** A d10 (0-9) hits on a 0, whatever the defence, or when it reaches the defence. */
+export const isHit = (roll: number, need: number) => roll === 0 || roll >= need;
+
 /**
- * To hit, a d10 must roll at least the target's defence: its armour, plus the
- * cover of its hex, plus 1 for every hex beyond the adjacent one.
+ * To hit, a d10 (0-9) must roll at least the target's defence: its armour,
+ * plus the cover of its hex, plus the distance in hexes (the attacker's own
+ * hex not counted, the defender's hex counted). A 0 always hits.
  */
 export function attackOdds(state: GameState, attacker: Unit, target: Unit, act: "shoot" | "suppress"): Odds {
   const sc = scenarioOf(state);
@@ -371,13 +375,15 @@ export function attackOdds(state: GameState, attacker: Unit, target: Unit, act: 
   const dice = spec.dice ?? 1;
   const armor = ARMOR[target.id];
   let cover = TERRAIN[sc.terrain[target.hex]!].cover;
-  let rangePenalty = distance(sc, attacker.hex, target.hex) - 1;
+  let rangePenalty = distance(sc, attacker.hex, target.hex);
   if (attacker.id === "sniper") {
     cover = 0;
     rangePenalty = 2;
   }
-  const need = Math.min(DIE, Math.max(2, armor + cover + rangePenalty - (act === "suppress" ? 1 : 0)));
-  const chance = 1 - Math.pow((need - 1) / DIE, dice);
+  const need = armor + cover + rangePenalty - (act === "suppress" ? 1 : 0);
+  // Faces 1-9 that reach the defence, plus the 0 that always hits.
+  const faces = Math.min(DIE, 1 + Math.max(0, DIE - Math.max(1, need)));
+  const chance = 1 - Math.pow(1 - faces / DIE, dice);
   return { dice, need, chance, armor, cover, rangePenalty };
 }
 
@@ -678,8 +684,8 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
     case "suppress": {
       const target = unitOf(state, other(side), action.target!);
       const odds = attackOdds(state, unit!, target, action.act);
-      const rolls = Array.from({ length: odds.dice }, () => 1 + Math.floor(rand(state) * DIE));
-      const hit = rolls.some((r) => r >= odds.need);
+      const rolls = Array.from({ length: odds.dice }, () => Math.floor(rand(state) * DIE));
+      const hit = rolls.some((r) => isHit(r, odds.need));
       const to = target.hex;
       let result: "miss" | "hit" | "eliminated" | "pinned" = "miss";
       if (hit && action.act === "suppress") {
@@ -697,7 +703,7 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       log(
         state,
         side,
-        `${who} ${action.act === "suppress" ? "suppresses" : "fires at"} ${unitName(target.side, target.id)} [${rolls.join(", ")}] needing ${odds.need}+ and ${outcome}.`,
+        `${who} ${action.act === "suppress" ? "suppresses" : "fires at"} ${unitName(target.side, target.id)} [${rolls.join(", ")}] needing ${odds.need}+ (0 always hits) and ${outcome}.`,
       );
       emit(state, {
         kind: "attack",

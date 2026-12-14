@@ -202,7 +202,7 @@ export const START_RESERVE: Partial<Record<CardType, number>> = {
 };
 
 export const HAND_SIZE = 4;
-/** Attacks roll ten-sided dice. */
+/** Attacks roll ten-sided dice numbered 0 to 9. A 0 always hits. */
 export const DIE = 10;
 /** Base defence of each unit: the roll an adjacent attacker needs in the open. */
 export const ARMOR: Record<UnitId, number> = { scout: 6, troopA: 5, troopB: 5, gunner: 5, sniper: 6 };

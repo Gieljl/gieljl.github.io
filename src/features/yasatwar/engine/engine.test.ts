@@ -1,6 +1,6 @@
 import { CARDS, SCENARIOS, Side, distance, getScenario, mirrorHex, neighbors } from "./data";
 import { aiAction } from "./ai";
-import { GameState, applyAction, cardOptions, newGame, reachable, spawnHex, strength, unitOf, viewFor } from "./engine";
+import { GameState, applyAction, attackOdds, cardOptions, isHit, newGame, reachable, spawnHex, strength, unitOf, viewFor } from "./engine";
 
 const play = (state: GameState, maxSteps = 5000) => {
   let steps = 0;
@@ -243,5 +243,21 @@ describe("yasatwar engine", () => {
     // Adjutant B does not push squad A
     const b = cardOptions(s, 0, { id: 1, type: "adjutantB" }).filter((o) => o.act === "push");
     expect(b.every((o) => !o.enabled)).toBe(true);
+  });
+
+  it("d10 is 0-9: defence is armour + cover + distance, and a 0 always hits", () => {
+    const s = newGame("crossroads", 15);
+    const sc = getScenario("crossroads");
+    const target = unitOf(s, 1, "troopA");
+    const shooter = unitOf(s, 0, "troopA");
+    const open = (h: number) => sc.terrain[h] === "plains" && !s.units.some((u) => u.hex === h);
+    target.hex = sc.terrain.findIndex((t, h) => t === "plains" && neighbors(sc, h).some(open) && !s.units.some((u) => u.hex === h));
+    shooter.hex = neighbors(sc, target.hex).find(open)!;
+    const odds = attackOdds(s, shooter, target, "shoot");
+    expect(odds.need).toBe(5 + 0 + 1); // armour 5, no cover, adjacent = 1
+    expect(odds.chance).toBeCloseTo(1 - 0.5 * 0.5); // 0,6,7,8,9 hit: 50% per die, 2 dice
+    expect(isHit(0, 99)).toBe(true);
+    expect(isHit(5, 6)).toBe(false);
+    expect(isHit(6, 6)).toBe(true);
   });
 });
