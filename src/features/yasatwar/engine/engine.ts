@@ -28,6 +28,9 @@ import {
   UNIT_IDS,
   UnitId,
   distance,
+  kindOf,
+  movesFreely,
+  squadTypes,
   getScenario,
   mirrorHex,
   neighbors,
@@ -131,8 +134,8 @@ export type Action =
       side: Side;
       cardId: number;
       act: ActionId;
-      /** Push: the Rifles action to repeat. */
-      sub?: ActionId;
+      /** Push: the type of played card to take back into the hand. */
+      back?: CardType;
       /** Guide: the friendly unit to move. */
       mover?: UnitId;
       /** Destination of a move. */
@@ -146,8 +149,8 @@ export interface Option {
   /** Unique within one card's options. */
   key: string;
   act: ActionId;
-  /** Push: the Rifles action it repeats. */
-  sub?: ActionId;
+  /** Push: the type of played card it takes back into the hand. */
+  back?: CardType;
   /** Guide: the friendly unit it moves. */
   mover?: UnitId;
   spec: ActionSpec;
@@ -158,6 +161,8 @@ export interface Option {
   targets?: number[];
   /** Attackable enemy units (attacks only). */
   units?: UnitId[];
+  /** Reinforce: the card types that may be picked. */
+  pool?: CardType[];
 }
 
 // ---------------------------------------------------------------- helpers
@@ -208,13 +213,9 @@ function emit(state: GameState, event: GameEvent) {
 
 const unitName = (side: Side, id: UnitId) => `${SIDES[side].name} ${CARDS[id].name}`;
 
-/** The Rifles squad an Adjutant pushes. */
-export const PUSHES: Partial<Record<CardType, UnitId>> = { adjutantA: "troopA", adjutantB: "troopB" };
-
-/** The unit an option acts with: the guided unit, the pushed squad or the card's own unit. */
+/** The unit an option acts with: the guided unit or the card's own unit. */
 export function actingUnit(state: GameState, side: Side, card: Card, option: Option): Unit | null {
   if (option.mover) return unitOf(state, side, option.mover);
-  if (option.act === "push") return unitOf(state, side, PUSHES[card.type]!);
   return CARDS[card.type].role === "unit" ? unitOf(state, side, card.type as UnitId) : null;
 }
 
@@ -237,12 +238,29 @@ function scout(state: GameState, side: Side, from: number, to: number) {
       }
     }
   }
-  for (const hex of route) if (!state.paths[side].includes(hex)) state.paths[side].push(hex);
+  let opened = 0;
+  for (const hex of route) {
+    if (!state.paths[side].includes(hex)) {
+      state.paths[side].push(hex);
+      opened++;
+    }
+  }
+  // Exploring new ground clogs your own deck: 1 Static from your supply.
+  if (opened > 0) addStatic(state, side);
+}
+
+/** Move 1 Static from the side's supply to its discard pile. Returns false if the supply is empty. */
+function addStatic(state: GameState, side: Side): boolean {
+  const p = state.players[side];
+  if (p.reserve.static <= 0) return false;
+  p.reserve.static -= 1;
+  p.discard.push({ id: state.nextCardId++, type: "static" });
+  return true;
 }
 
 /** Put a unit on a new hex; a Pathfinder scouts its route. */
 function relocate(state: GameState, unit: Unit, to: number) {
-  if (unit.id === "scout") scout(state, unit.side, unit.hex, to);
+  if (kindOf(unit.id) === "pathfinder") scout(state, unit.side, unit.hex, to);
   unit.hex = to;
 }
 
@@ -353,7 +371,7 @@ function startRound(state: GameState) {
  * Pathfinder, a unit only moves over hexes on its side's paths.
  */
 export function reachable(state: GameState, unit: Unit, steps: number): number[] {
-  const free = unit.id === "scout";
+  const free = movesFreely(unit.id);
   const sc = scenarioOf(state);
   const seen = new Map<number, number>([[unit.hex, 0]]);
   let frontier = [unit.hex];
@@ -396,23 +414,13 @@ export function attackOdds(state: GameState, attacker: Unit, target: Unit, act: 
   const spec = CARDS[attacker.id].actions.find((a) => a.id === act)!;
   const dice = spec.dice ?? 1;
   const armor = ARMOR[target.id];
-  let cover = TERRAIN[sc.terrain[target.hex]!].cover;
-  let dist = distance(sc, attacker.hex, target.hex);
-  if (attacker.id === "sniper") {
-    cover = 0;
-    dist = 2;
-  }
-  const need = armor + cover + dist - (act === "suppress" ? 1 : 0);
+  const cover = TERRAIN[sc.terrain[target.hex]!].cover;
+  const dist = distance(sc, attacker.hex, target.hex);
+  const need = armor + cover + dist;
   // Faces 1-9 that reach the defence, plus the 0 that always hits.
   const faces = Math.min(DIE, 1 + Math.max(0, DIE - Math.max(1, need)));
   const chance = 1 - Math.pow(1 - faces / DIE, dice);
   return { dice, need, chance, armor, cover, dist };
-}
-
-/** Enemy units within `hexes` of the unit (Sabotage). */
-function enemiesWithin(state: GameState, unit: Unit, hexes: number): Unit[] {
-  const sc = scenarioOf(state);
-  return liveUnits(state, other(unit.side)).filter((e) => distance(sc, unit.hex, e.hex) <= hexes);
 }
 
 /** The side's spawn hex: where a reinforced unit returns to the board. */
@@ -427,11 +435,12 @@ export function spawnOpen(state: GameState, side: Side): boolean {
   return here.every((u) => u.side === side) && here.length < STACK_LIMIT;
 }
 
-/** Reserve card types the side may currently bring in. */
-export function reinforceable(state: GameState, side: Side): CardType[] {
+/** Reserve card types the side may currently bring in (optionally only from `pool`). */
+export function reinforceable(state: GameState, side: Side, pool?: CardType[]): CardType[] {
   const p = state.players[side];
   return CARD_TYPES.filter((type) => {
-    if (p.reserve[type] <= 0) return false;
+    if (type === "static" || p.reserve[type] <= 0) return false;
+    if (pool && !pool.includes(type)) return false;
     // A unit that is off the board comes back at the spawn hex, so that must be free.
     if (CARDS[type].role === "unit" && unitOf(state, side, type as UnitId).hex < 0) return spawnOpen(state, side);
     return true;
@@ -475,7 +484,7 @@ function unitOptions(state: GameState, side: Side, unit: Unit, specs: ActionSpec
         const targets = reachable(state, unit, spec.n ?? 1);
         return targets.length
           ? { key: "move", act: "move", spec, enabled: true, needs: "hex", targets }
-          : off(unit.id === "scout" ? "No free hex in reach." : "No free hex on your paths in reach.", "hex");
+          : off(movesFreely(unit.id) ? "No free hex in reach." : "No free hex on your paths in reach.", "hex");
       }
       case "shoot":
       case "suppress": {
@@ -501,10 +510,14 @@ function unitOptions(state: GameState, side: Side, unit: Unit, specs: ActionSpec
         if (state.flags[unit.hex] === side) return off("You already hold this objective.");
         return { key: "capture", act: "capture", spec, enabled: true, needs: "none" };
       }
-      case "sabotage":
-        return enemiesWithin(state, unit, spec.n ?? 2).length
-          ? { key: "sabotage", act: "sabotage", spec, enabled: true, needs: "none" }
-          : off("No enemy within 2 hexes.");
+      case "fix":
+        return state.players[side].hand.some((c) => c.type === "static")
+          ? { key: "fix", act: "fix", spec, enabled: true, needs: "none" }
+          : off("No Static in your hand.");
+      case "conceal":
+        return state.players[other(side)].reserve.static > 0
+          ? { key: "conceal", act: "conceal", spec, enabled: true, needs: "none" }
+          : off("The enemy's Static supply is empty.");
       default:
         return off("Not available.");
     }
@@ -537,13 +550,16 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
             : off("No cards left to draw."),
         );
         break;
-      case "reinforce":
+      case "reinforce": {
+        // An Adjutant only brings in cards of its own squad.
+        const pool = def.squad ? squadTypes(def.squad) : undefined;
         options.push(
-          reinforceable(state, side).length
-            ? { key: "reinforce", act: "reinforce", spec, enabled: true, needs: "picks" }
-            : off("Your reserve is empty.", "picks"),
+          reinforceable(state, side, pool).length
+            ? { key: "reinforce", act: "reinforce", spec, enabled: true, needs: "picks", pool }
+            : off(pool ? `No squad ${def.squad} cards in your reserve.` : "Your reserve is empty.", "picks"),
         );
         break;
+      }
       case "guide": {
         // One option per friendly unit on the board.
         const movable = liveUnits(state, side).filter((u) => !u.pinned);
@@ -563,18 +579,24 @@ export function cardOptions(state: GameState, side: Side, card: Card): Option[] 
         break;
       }
       case "push": {
-        const squad = PUSHES[card.type]!;
-        const squadDef = CARDS[squad];
-        const playedOne = p.played.some((c) => c.type === squad && !state.bidIds.includes(c.id));
-        for (const inner of unitOptions(state, side, unitOf(state, side, squad), squadDef.actions)) {
+        // One option per squad card type played this round (bids do not count).
+        const types = [
+          ...new Set(
+            p.played.filter((c) => CARDS[c.type].squad === def.squad && !state.bidIds.includes(c.id)).map((c) => c.type),
+          ),
+        ];
+        if (!types.length) {
+          options.push(off(`Play a squad ${def.squad} card this round first.`));
+          break;
+        }
+        for (const type of types) {
           options.push({
-            ...inner,
-            key: `push-${inner.act}`,
+            key: `push-${type}`,
             act: "push",
-            sub: inner.act,
-            spec: { ...inner.spec, name: `${spec.name}: ${inner.spec.name}`, text: `${squadDef.name} again: ${inner.spec.text}` },
-            enabled: inner.enabled && playedOne,
-            reason: !playedOne ? `Play a ${squadDef.name} card this round first.` : inner.reason,
+            back: type,
+            spec: { ...spec, name: `Push ${CARDS[type].name}`, text: `Take a ${CARDS[type].name} card you played back into your hand, to play it again.` },
+            enabled: true,
+            needs: "none",
           });
         }
         break;
@@ -609,7 +631,7 @@ export function applyAction(prev: GameState, action: Action): GameState {
   if (state.phase !== "play" || state.active !== action.side) throw new Error("It is not your turn.");
   const card = p.hand[index];
   const option = cardOptions(state, action.side, card).find(
-    (o) => o.act === action.act && o.sub === action.sub && o.mover === action.mover,
+    (o) => o.act === action.act && o.back === action.back && o.mover === action.mover,
   );
   if (!option || !option.enabled) throw new Error(option?.reason ?? "That action is not available.");
   if (option.units) {
@@ -694,9 +716,9 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       return;
     }
     case "push": {
-      note(`${who} pushes ${CARDS[unit!.id].name} to act again.`);
-      const squadCard: Card = { id: card.id, type: unit!.id };
-      resolve(state, { ...action, act: option.sub!, sub: undefined }, squadCard, { ...option, key: option.sub!, act: option.sub!, sub: undefined });
+      const i = p.played.findIndex((c) => c.type === option.back && !state.bidIds.includes(c.id));
+      p.hand.push(...p.played.splice(i, 1));
+      note(`${who} pushes: ${CARDS[option.back!].name} goes back into the hand.`);
       return;
     }
     case "capture":
@@ -743,9 +765,17 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       });
       return;
     }
-    case "sabotage":
-      state.players[other(side)].discard.push({ id: state.nextCardId++, type: "static" });
-      note(`${who} sabotages enemy comms: ${SIDES[other(side)].name} gains a Static card.`);
+    case "fix": {
+      const i = p.hand.findIndex((c) => c.type === "static");
+      p.hand.splice(i, 1);
+      p.reserve.static += 1;
+      const n = draw(state, side, spec.n ?? 1);
+      note(`${who} fixes comms: a Static goes back to the supply${n ? " and 1 card is drawn" : ""}.`);
+      return;
+    }
+    case "conceal":
+      addStatic(state, other(side));
+      note(`${who} conceals: ${SIDES[other(side)].name} gets a Static card on the discard pile.`);
       return;
     case "rally": {
       const n = draw(state, side, spec.n ?? 1);
@@ -757,7 +787,7 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
       if (picks.length < 1 || picks.length > (spec.n ?? 1)) throw new Error("Pick the right number of cards.");
       const returned: string[] = [];
       for (const type of picks) {
-        if (!reinforceable(state, side).includes(type)) throw new Error("That card is not in your reserve.");
+        if (!reinforceable(state, side, option.pool).includes(type)) throw new Error("That card is not in your reserve.");
         p.reserve[type] -= 1;
         p.discard.push({ id: state.nextCardId++, type });
         if (CARDS[type].role === "unit") {

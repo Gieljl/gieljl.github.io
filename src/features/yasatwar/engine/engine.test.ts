@@ -1,4 +1,4 @@
-import { CARDS, SCENARIOS, Side, distance, getScenario, mirrorHex, neighbors } from "./data";
+import { CARDS, SCENARIOS, Side, UNIT_IDS, distance, getScenario, mirrorHex, neighbors } from "./data";
 import { aiAction } from "./ai";
 import { newTutorialGame } from "../tutorial";
 import { GameState, applyAction, attackOdds, cardOptions, isHit, newGame, reachable, spawnHex, strength, unitOf, viewFor } from "./engine";
@@ -60,11 +60,11 @@ describe("yasatwar engine", () => {
     let s = newGame("crossroads", 5);
     const holder = s.initiative;
     const other = (1 - holder) as Side;
-    s = bidOf(bidOf(s, holder, "troopA"), other, "troopB");
+    s = bidOf(bidOf(s, holder, "riflesA"), other, "riflesB");
     expect(s.initiative).toBe(holder);
     expect(s.events[0]).toMatchObject({ kind: "bid", tie: true, changed: false });
     s = newGame("crossroads", 5);
-    s = bidOf(bidOf(s, holder, "gunner"), other, "captain");
+    s = bidOf(bidOf(s, holder, "heavyA"), other, "captain");
     expect(s.initiative).toBe(other);
     expect(s.events[0]).toMatchObject({ kind: "bid", tie: false, changed: true });
   });
@@ -74,27 +74,27 @@ describe("yasatwar engine", () => {
     const p = s.players[1];
     const all = () => [...p.hand, ...p.discard, ...p.deck];
     // keep exactly one Rifles A card in each pile
-    p.hand = p.hand.filter((c) => c.type !== "troopA");
-    p.discard = p.discard.filter((c) => c.type !== "troopA");
-    p.deck = p.deck.filter((c) => c.type !== "troopA");
-    p.hand.push({ id: 801, type: "troopA" });
-    p.discard.push({ id: 802, type: "troopA" });
-    p.deck.push({ id: 803, type: "troopA" });
+    p.hand = p.hand.filter((c) => c.type !== "riflesA");
+    p.discard = p.discard.filter((c) => c.type !== "riflesA");
+    p.deck = p.deck.filter((c) => c.type !== "riflesA");
+    p.hand.push({ id: 801, type: "riflesA" });
+    p.discard.push({ id: 802, type: "riflesA" });
+    p.deck.push({ id: 803, type: "riflesA" });
     s.phase = "play";
     s.active = 0;
     // put an enemy gunner next to the target and keep firing until three hits
-    const target = unitOf(s, 1, "troopA");
-    const gunner = unitOf(s, 0, "gunner");
+    const target = unitOf(s, 1, "riflesA");
+    const gunner = unitOf(s, 0, "heavyA");
     gunner.hex = neighbors(getScenario("crossroads"), target.hex).find((h) => !s.units.some((u) => u.hex === h))!;
     let state = s;
     const removed: number[] = [];
-    for (let i = 0; i < 400 && unitOf(state, 1, "troopA").hex >= 0; i++) {
-      state.players[0].hand = [{ id: 5000 + i, type: "gunner" }, { id: 6000 + i, type: "static" }];
+    for (let i = 0; i < 400 && unitOf(state, 1, "riflesA").hex >= 0; i++) {
+      state.players[0].hand = [{ id: 5000 + i, type: "heavyA" }, { id: 6000 + i, type: "static" }];
       const before = new Set([...state.players[1].hand, ...state.players[1].discard, ...state.players[1].deck].map((c) => c.id));
-      state = applyAction(state, { t: "play", side: 0, cardId: 5000 + i, act: "shoot", target: "troopA" });
+      state = applyAction(state, { t: "play", side: 0, cardId: 5000 + i, act: "shoot", target: "riflesA" });
       const after = new Set([...state.players[1].hand, ...state.players[1].discard, ...state.players[1].deck].map((c) => c.id));
       for (const id of [801, 802, 803]) if (before.has(id) && !after.has(id)) removed.push(id);
-      if (removed.length < 3) expect(unitOf(state, 1, "troopA").hex).toBeGreaterThanOrEqual(0);
+      if (removed.length < 3) expect(unitOf(state, 1, "riflesA").hex).toBeGreaterThanOrEqual(0);
       if (state.phase === "over") break;
       state.phase = "play";
       state.active = 0;
@@ -102,7 +102,7 @@ describe("yasatwar engine", () => {
     expect(all().length).toBeGreaterThan(0);
     expect(removed).toEqual([801, 802, 803]);
     // the hit after the last card is gone takes the unit off the board
-    expect(unitOf(state, 1, "troopA").hex).toBe(-1);
+    expect(unitOf(state, 1, "riflesA").hex).toBe(-1);
   });
 
   it("cards played this round are safe from hits and reach the discard pile at round end", () => {
@@ -119,15 +119,15 @@ describe("yasatwar engine", () => {
   it("a unit off the board returns at the spawn hex when reinforced", () => {
     const s = newGame("crossroads", 9);
     const sc = getScenario("crossroads");
-    unitOf(s, 0, "scout").hex = -1;
+    unitOf(s, 0, "pathA").hex = -1;
     s.phase = "play";
     s.active = 0;
     s.players[0].hand = [{ id: 7001, type: "captain" }];
-    const off = cardOptions(s, 0, { id: 1, type: "scout" });
+    const off = cardOptions(s, 0, { id: 1, type: "pathA" });
     expect(off.find((o) => o.act !== "hold")!.enabled).toBe(false);
-    const next = applyAction(s, { t: "play", side: 0, cardId: 7001, act: "reinforce", picks: ["scout"] });
-    expect(unitOf(next, 0, "scout").hex).toBe(sc.spawn);
-    expect(unitOf(next, 0, "scout").hex).toBe(spawnHex(next, 0));
+    const next = applyAction(s, { t: "play", side: 0, cardId: 7001, act: "reinforce", picks: ["pathA"] });
+    expect(unitOf(next, 0, "pathA").hex).toBe(sc.spawn);
+    expect(unitOf(next, 0, "pathA").hex).toBe(spawnHex(next, 0));
     expect(spawnHex(next, 1)).toBe(mirrorHex(sc, sc.spawn));
   });
 
@@ -153,8 +153,8 @@ describe("yasatwar engine", () => {
 
   it("a pinned unit can only recover", () => {
     const s = newGame("crossroads", 4);
-    unitOf(s, 0, "troopA").pinned = true;
-    const acts = cardOptions(s, 0, { id: 999, type: "troopA" }).map((o) => o.act);
+    unitOf(s, 0, "riflesA").pinned = true;
+    const acts = cardOptions(s, 0, { id: 999, type: "riflesA" }).map((o) => o.act);
     expect(acts).toEqual(["recover", "hold"]);
   });
 
@@ -171,7 +171,7 @@ describe("yasatwar engine", () => {
       }
     }
     console.log("wins", wins, "avg rounds", rounds / (15 * SCENARIOS.length));
-    expect(Object.keys(CARDS)).toHaveLength(10);
+    expect(Object.keys(CARDS)).toHaveLength(16);
   });
 
   it("has the new command cards and initiatives", () => {
@@ -179,13 +179,14 @@ describe("yasatwar engine", () => {
     expect(CARDS.captain.initiative).toBe(8);
     expect(CARDS.adjutantA.initiative).toBe(7);
     expect(CARDS.adjutantB.initiative).toBe(7);
-    expect(CARDS.scout.initiative).toBe(6);
-    expect(CARDS.troopA.initiative).toBe(5);
-    expect(CARDS.sniper.initiative).toBe(4);
-    expect(CARDS.gunner.initiative).toBe(3);
+    expect(CARDS.pathA.initiative).toBe(6);
+    expect(CARDS.riflesA.initiative).toBe(5);
+    expect(CARDS.marksman.initiative).toBe(4);
+    expect(CARDS.heavyA.initiative).toBe(3);
     expect(CARDS.static.initiative).toBe(1);
     const s = newGame("crossroads", 11);
-    for (const type of ["major", "captain", "adjutantA", "adjutantB"] as const) {
+    expect(CARDS.adjutantC.initiative).toBe(7);
+    for (const type of ["major", "captain", "adjutantA", "adjutantB", "adjutantC"] as const) {
       expect(strength(s, 0, type)).toBe(1);
       expect(s.players[0].reserve[type]).toBe(0);
     }
@@ -194,19 +195,22 @@ describe("yasatwar engine", () => {
   it("only the Pathfinder enters unscouted hexes, and it opens them for the others", () => {
     const s = newGame("crossroads", 12);
     const sc = getScenario("crossroads");
-    const rifles = unitOf(s, 0, "troopA");
+    const rifles = unitOf(s, 0, "riflesA");
     for (const h of reachable(s, rifles, 2)) expect(s.paths[0]).toContain(h);
-    const pf = unitOf(s, 0, "scout");
+    const pf = unitOf(s, 0, "pathA");
     const dest = reachable(s, pf, 2).find((h) => !s.paths[0].includes(h) && distance(sc, pf.hex, h) === 2)!;
     expect(dest).toBeDefined();
     s.phase = "play";
     s.active = 0;
-    s.players[0].hand = [{ id: 7100, type: "scout" }, { id: 7101, type: "static" }];
+    s.players[0].hand = [{ id: 7100, type: "pathA" }, { id: 7101, type: "static" }];
     const next = applyAction(s, { t: "play", side: 0, cardId: 7100, act: "move", hex: dest });
     expect(next.paths[0]).toContain(dest);
     // the route counts too: some hex between start and destination is now a path
     expect(next.paths[0].some((h) => distance(sc, h, dest) === 1 && distance(sc, h, pf.hex) === 1)).toBe(true);
     expect(next.paths[1]).not.toContain(dest);
+    // exploring costs 1 Static from your own supply
+    expect(next.players[0].reserve.static).toBe(9);
+    expect(next.players[0].discard.some((c) => c.type === "static")).toBe(true);
   });
 
   it("the Captain guides any friendly unit 1 hex along its paths", () => {
@@ -215,42 +219,65 @@ describe("yasatwar engine", () => {
     s.active = 0;
     s.players[0].hand = [{ id: 7200, type: "captain" }, { id: 7201, type: "static" }];
     const opts = cardOptions(s, 0, s.players[0].hand[0]).filter((o) => o.act === "guide");
-    expect(opts.map((o) => o.mover).sort()).toEqual(["gunner", "scout", "sniper", "troopA", "troopB"]);
+    expect(opts.map((o) => o.mover).sort()).toEqual([...UNIT_IDS].sort());
     const sc = getScenario("crossroads");
-    const g = opts.find((o) => o.mover === "gunner" && o.enabled)!;
-    const from = unitOf(s, 0, "gunner").hex;
+    const g = opts.find((o) => o.mover === "heavyA" && o.enabled)!;
+    const from = unitOf(s, 0, "heavyA").hex;
     const to = g.targets![0];
     expect(distance(sc, from, to)).toBe(1);
-    const next = applyAction(s, { t: "play", side: 0, cardId: 7200, act: "guide", mover: "gunner", hex: to });
-    expect(unitOf(next, 0, "gunner").hex).toBe(to);
+    const next = applyAction(s, { t: "play", side: 0, cardId: 7200, act: "guide", mover: "heavyA", hex: to });
+    expect(unitOf(next, 0, "heavyA").hex).toBe(to);
   });
 
-  it("an Adjutant pushes its squad only after a card of that squad was played", () => {
+  it("an Adjutant pushes a played card of its own squad back into the hand", () => {
     let s = newGame("crossroads", 14);
     s.phase = "play";
     s.active = 0;
-    s.players[0].hand = [{ id: 7300, type: "adjutantA" }, { id: 7301, type: "troopA" }, { id: 7302, type: "static" }];
-    const before = cardOptions(s, 0, s.players[0].hand[0]).filter((o) => o.act === "push");
-    expect(before.map((o) => o.sub)).toEqual(["move", "shoot", "capture"]);
-    expect(before.every((o) => !o.enabled)).toBe(true);
+    s.players[0].hand = [{ id: 7300, type: "adjutantA" }, { id: 7301, type: "riflesA" }, { id: 7302, type: "static" }];
+    expect(cardOptions(s, 0, s.players[0].hand[0]).find((o) => o.act === "push")!.enabled).toBe(false);
     const mv = cardOptions(s, 0, s.players[0].hand[1]).find((o) => o.act === "move")!;
     s = applyAction(s, { t: "play", side: 0, cardId: 7301, act: "move", hex: mv.targets![0] });
-    const push = cardOptions(s, 0, s.players[0].hand[0]).find((o) => o.act === "push" && o.sub === "move")!;
-    expect(push.enabled).toBe(true);
-    const at = unitOf(s, 0, "troopA").hex;
-    const to = push.targets!.find((h) => h !== at)!;
-    s = applyAction(s, { t: "play", side: 0, cardId: 7300, act: "push", sub: "move", hex: to });
-    expect(unitOf(s, 0, "troopA").hex).toBe(to);
-    // Adjutant B does not push squad A
-    const b = cardOptions(s, 0, { id: 1, type: "adjutantB" }).filter((o) => o.act === "push");
-    expect(b.every((o) => !o.enabled)).toBe(true);
+    const push = cardOptions(s, 0, s.players[0].hand[0]).find((o) => o.act === "push")!;
+    expect(push).toMatchObject({ enabled: true, back: "riflesA" });
+    s = applyAction(s, { t: "play", side: 0, cardId: 7300, act: "push", back: "riflesA" });
+    expect(s.players[0].hand.map((c) => c.id)).toContain(7301);
+    expect(s.players[0].played.map((c) => c.id)).not.toContain(7301);
+    // Adjutant B has nothing of squad B to push back
+    expect(cardOptions(s, 0, { id: 1, type: "adjutantB" }).find((o) => o.act === "push")!.enabled).toBe(false);
+  });
+
+  it("an Adjutant only reinforces its own squad", () => {
+    const s = newGame("crossroads", 17);
+    const r = cardOptions(s, 0, { id: 1, type: "adjutantB" }).find((o) => o.act === "reinforce")!;
+    expect([...r.pool!].sort()).toEqual(["heavyB", "pathB", "riflesB"]);
+    s.phase = "play";
+    s.active = 0;
+    s.players[0].hand = [{ id: 7400, type: "adjutantB" }, { id: 7401, type: "static" }];
+    expect(() => applyAction(s, { t: "play", side: 0, cardId: 7400, act: "reinforce", picks: ["riflesA"] })).toThrow();
+    const next = applyAction(s, { t: "play", side: 0, cardId: 7400, act: "reinforce", picks: ["riflesB", "riflesB"] });
+    expect(next.players[0].reserve.riflesB).toBe(0);
+  });
+
+  it("Fix removes a Static from the hand and draws; Conceal gives the enemy a Static", () => {
+    let s = newGame("crossroads", 18);
+    s.phase = "play";
+    s.active = 0;
+    s.players[0].hand = [{ id: 7500, type: "pathA" }, { id: 7501, type: "static" }, { id: 7502, type: "pathB" }];
+    s = applyAction(s, { t: "play", side: 0, cardId: 7500, act: "fix" });
+    expect(s.players[0].hand.some((c) => c.type === "static")).toBe(false);
+    expect(s.players[0].hand).toHaveLength(2);
+    expect(s.players[0].reserve.static).toBe(11);
+    const before = s.players[1].discard.length;
+    s = applyAction(s, { t: "play", side: 0, cardId: 7502, act: "conceal" });
+    expect(s.players[1].discard.length).toBe(before + 1);
+    expect(s.players[1].reserve.static).toBe(9);
   });
 
   it("d10 is 0-9: defence is armour + cover + distance, and a 0 always hits", () => {
     const s = newGame("crossroads", 15);
     const sc = getScenario("crossroads");
-    const target = unitOf(s, 1, "troopA");
-    const shooter = unitOf(s, 0, "troopA");
+    const target = unitOf(s, 1, "riflesA");
+    const shooter = unitOf(s, 0, "riflesA");
     const open = (h: number) => sc.terrain[h] === "plains" && !s.units.some((u) => u.hex === h);
     target.hex = sc.terrain.findIndex((t, h) => t === "plains" && neighbors(sc, h).some(open) && !s.units.some((u) => u.hex === h));
     shooter.hex = neighbors(sc, target.hex).find(open)!;
@@ -264,15 +291,15 @@ describe("yasatwar engine", () => {
 
   it("the tutorial deals its scripted hands and lets you win the first bid", () => {
     const s = newTutorialGame();
-    expect(s.players[0].hand.map((c) => c.type).sort()).toEqual(["adjutantA", "captain", "scout", "troopA"]);
+    expect(s.players[0].hand.map((c) => c.type).sort()).toEqual(["adjutantA", "captain", "pathA", "riflesA"]);
     expect(Math.max(...s.players[1].hand.map((c) => CARDS[c.type].initiative))).toBeLessThan(CARDS.captain.initiative);
-    expect(s.players[0].deck.slice(-4).map((c) => c.type).sort()).toEqual(["gunner", "major", "sniper", "troopB"]);
+    expect(s.players[0].deck.slice(-4).map((c) => c.type).sort()).toEqual(["heavyA", "major", "marksman", "riflesB"]);
   });
 
   it("any enemy can be shot: there is no range limit", () => {
     const s = newGame("crossroads", 16);
-    const opt = cardOptions(s, 0, { id: 1, type: "troopA" }).find((o) => o.act === "shoot")!;
+    const opt = cardOptions(s, 0, { id: 1, type: "riflesA" }).find((o) => o.act === "shoot")!;
     expect(opt.enabled).toBe(true);
-    expect(opt.units!.sort()).toEqual(["gunner", "scout", "sniper", "troopA", "troopB"]);
+    expect(opt.units!.sort()).toEqual([...UNIT_IDS].sort());
   });
 });

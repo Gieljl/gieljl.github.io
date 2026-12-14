@@ -29,9 +29,9 @@ export const newTutorialGame = (): GameState =>
     initiative: 0,
     stacks: [
       // You: round 1, then round 2.
-      ["captain", "scout", "troopA", "adjutantA", "sniper", "major", "gunner", "troopB"],
+      ["captain", "pathA", "riflesA", "adjutantA", "marksman", "major", "heavyA", "riflesB"],
       // The computer: low initiative in round 1, so you go first.
-      ["gunner", "sniper", "troopA", "troopB"],
+      ["heavyA", "heavyB", "marksman", "riflesA"],
     ],
   });
 
@@ -58,17 +58,22 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "The map",
     focus: "map",
-    text: "A +1 or +2 badge on a hex is cover: units standing there are harder to hit. Water (⦸) cannot be entered. The ⊕ hex at your edge is your spawn hex, where units return to the board. Tap any hex to see what is on it; drag and pinch (or use + and −) to zoom.",
+    text: "A +1 or +2 badge on a hex is cover: units standing there are harder to hit. Water (⦸) cannot be entered. The ⊕ hex at your edge is your spawn hex, where units return to the board. Tap any hex to see what is on it; drag and pinch (or use the + and − buttons) to zoom.",
+  },
+  {
+    title: "Your force",
+    focus: "map",
+    text: "You have three squads, A, B and C. Each squad has Rifles (✕), a Pathfinder (chevrons) and a Heavy (bars); the small letter on a token is its squad. Each squad starts together on one hex. The Marksman (crosshair) works alone.",
   },
   {
     title: "Units and their cards",
     focus: "map",
-    text: "Each token is one unit. The dots under a token show how many cards of that unit are in your deck. Your deck is both your orders and your health: every hit a unit takes removes one of its cards.",
+    text: "The dots under a token show how many cards of that unit are in your deck. Your deck is both your orders and your health: every hit a unit takes removes one of its cards. More cards wait in your reserve, for Reinforce.",
   },
   {
     title: "Your hand",
     focus: "hand",
-    text: "Every round both players draw 4 cards. The number in the corner of a card is its initiative. Unit cards order their token; command cards (Major, Captain, Adjutants) have no token and help the whole force.",
+    text: "Every round both players draw 4 cards. The number in the corner of a card is its initiative. Unit cards order their token; command cards (Major, Captain, Adjutants) have no token and steer your deck and your units.",
   },
   {
     title: "Bid for initiative",
@@ -85,33 +90,40 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "Pathfinding",
     focus: "map",
-    text: "Look at the small footprint marks: those hexes are your paths. Only your Pathfinder may enter a new hex. Every other unit can only move over hexes on your paths. At the start that is just your deployment area.",
+    text: "Look at the small footprint marks: those hexes are your paths. Pathfinders may enter any hex. Rifles and Heavies can only move over hexes on your paths. At the start that is just your deployment area.",
   },
   {
     title: "Scout the way",
-    card: "scout",
+    card: "pathA",
     acts: ["move"],
-    text: "Tap the Pathfinder card, choose Dash, tap a highlighted hex (towards the centre is good) and confirm. Every hex it enters, its route included, becomes a path.",
-    expect: played("move", "scout"),
+    text: "Tap Pathfinder A, choose Dash, tap a highlighted hex (towards the centre is good) and confirm. Every hex it enters, its route included, becomes a path. Exploring has a price: 1 Static card from your supply goes to your discard pile.",
+    expect: played("move", "pathA"),
   },
   {
     title: "New paths",
     focus: "map",
-    text: "New footprint marks appeared where your Pathfinder went. Your other units can follow it there now. The enemy has its own paths, in its own colour.",
+    text: "New footprint marks appeared where your Pathfinder went. Your other units can follow it there now. Static is a dead card: it can only be bid (initiative 1) or discarded, until a Pathfinder Fixes it.",
   },
   {
     title: "Advance the Rifles",
-    card: "troopA",
+    card: "riflesA",
     acts: ["move"],
-    text: "Tap Rifles A and choose Advance. Only hexes on your paths light up. Pick one and confirm. Rifles are the only units that can capture objectives.",
-    expect: played("move", "troopA"),
+    text: "Tap Rifles A and choose Advance. Rifles move 1 hex, and only hexes on your paths light up. Pick one and confirm. Rifles are the only units that can capture objectives.",
+    expect: played("move", "riflesA"),
   },
   {
     title: "Push with the Adjutant",
     card: "adjutantA",
     acts: ["push"],
-    text: "Each Rifles squad has an Adjutant. Because you already played a Rifles A card this round, Adjutant A can Push: Rifles A acts once more. Tap Adjutant A and pick one of the Push A actions.",
+    text: "Each squad has an Adjutant. Adjutant A can Push: it takes a squad A card you played this round back into your hand. Tap Adjutant A and choose “Push Rifles A”.",
     expect: played("push", "adjutantA"),
+  },
+  {
+    title: "Play it again",
+    card: "riflesA",
+    text: "Rifles A is back in your hand. Play it again: Advance once more, or Attack any enemy unit with 2 dice.",
+    // Whichever squad A card was pushed back, playing it again completes the step.
+    expect: (a, type) => a.t === "play" && a.side === 0 && (type === "riflesA" || type === "pathA"),
   },
   {
     title: "The enemy's orders",
@@ -122,19 +134,19 @@ export const TUTORIAL: TutorialStep[] = [
     title: "A new round",
     focus: "hand",
     text: "Played cards went to your discard pile; when your deck runs out, the discard pile is shuffled into a new deck. You drew 4 new cards. Bid one of them: the card you need least is usually the best bid. Try the Marksman.",
-    card: "sniper",
+    card: "marksman",
     expect: (a) => a.t === "bid" && a.side === 0,
   },
   {
     title: "How attacks work",
-    text: "An attack rolls ten-sided dice numbered 0 to 9. A die hits when it reaches the target's defence: armour + cover + distance. Count the distance from the hex next to you up to and including the target's hex, so an adjacent target adds 1. A 0 always hits. There is no maximum range: far targets are just harder to hit.",
+    text: "An attack rolls ten-sided dice numbered 0 to 9. A die hits when it reaches the target's defence: armour + cover + distance. Count the distance from the hex next to you up to and including the target's hex, so an adjacent target adds 1. A 0 always hits. There is no range limit: far targets are just harder to hit.",
   },
   {
     title: "Open fire",
-    card: "gunner",
+    card: "heavyA",
     acts: ["shoot", "suppress"],
-    text: "When it is your turn, tap the Heavy and choose Barrage, then tap an enemy. The panel shows the defence and your chance to hit before you confirm. Suppress is easier to land but pins the target instead of hurting it.",
-    expect: played(["shoot", "suppress"], "gunner"),
+    text: "When it is your turn, tap Heavy A and choose Barrage (2 dice) or Suppress (4 dice, a hit pins instead of hurting), then tap an enemy. The panel shows the defence and your chance before you confirm.",
+    expect: played(["shoot", "suppress"], "heavyA"),
   },
   {
     title: "Hits and pins",
@@ -144,17 +156,17 @@ export const TUTORIAL: TutorialStep[] = [
     title: "The Major",
     card: "major",
     acts: ["reinforce", "rally"],
-    text: "The Major (initiative 9) is your strongest card. Reinforce 3 adds up to three cards from your reserve to your discard pile: more orders and more health. Rally 2 draws two cards you can play right away. Pick one.",
+    text: "The Major (initiative 9) is your strongest card. Reinforce 3 adds up to three cards of your choice from your reserve to your discard pile: more orders and more health. Rally 2 draws two cards you can play right away. Pick one.",
     expect: played(["reinforce", "rally"], "major"),
   },
   {
     title: "More orders",
-    text: "The Captain can Reinforce 1 or Guide any of your units 1 hex. Rifles on a ★ objective can Capture it; your flag stays until an enemy squad takes it. A Pathfinder close to an enemy can Sabotage: the enemy gets a Static card, dead weight that stays in their deck for good.",
+    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad. Rifles on a ★ objective can Capture it; your flag stays until an enemy squad takes it. A Pathfinder can Fix (remove a Static from your hand and draw a card) or Conceal (give the enemy a Static from their supply). The Marksman shoots 3 dice and may move 1 hex without a path.",
   },
   {
     title: "Forces, log and replay",
     focus: "tools",
-    text: "Forces (top right) lists every unit's cards in play, reserve and losses. Log shows what happened, and ⟲ Replay steps back through the battle. The ☰ menu has the full rules under “How to play”.",
+    text: "Forces (top right) lists every unit's cards in play, reserve and losses, and your Static supply. Log shows what happened, and ⟲ Replay steps back through the battle. The ☰ menu has the full rules under “How to play”.",
   },
   {
     title: "You are ready",

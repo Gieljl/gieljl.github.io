@@ -1,7 +1,7 @@
 // A simple greedy opponent for offline play. It scores every legal
 // (card, action, target) and plays the best one.
 
-import { CARDS, CardType, STACK_LIMIT, Side, TERRAIN, UnitId, colOf, distance, other, rowOf } from "./data";
+import { CARDS, CardType, STACK_LIMIT, Side, TERRAIN, UnitId, colOf, distance, kindOf, other, rowOf } from "./data";
 import {
   Action,
   Card,
@@ -24,7 +24,7 @@ interface Scored {
   score: number;
 }
 
-function reinforcePicks(state: GameState, side: Side, n: number): CardType[] {
+function reinforcePicks(state: GameState, side: Side, n: number, pool?: CardType[]): CardType[] {
   const reserve = { ...state.players[side].reserve };
   const have = (t: CardType) => strength(state, side, t);
   const picks: CardType[] = [];
@@ -33,14 +33,14 @@ function reinforcePicks(state: GameState, side: Side, n: number): CardType[] {
   // Room left on the spawn hex for units returning to the board.
   let room = STACK_LIMIT - unitsAt(state, spawnHex(state, side)).length;
   for (let i = 0; i < n; i++) {
-    const choices = reinforceable(state, side).filter(
+    const choices = reinforceable(state, side, pool).filter(
       (t) => reserve[t] > 0 && (!isOff(t) || extra[t] || room > 0),
     );
     if (!choices.length) break;
     // Bring units back to the board first, then strengthen thin units.
     const offBoard = (t: CardType) => (isOff(t) && !extra[t] ? 4 : 0);
     const weight = (t: CardType) =>
-      have(t) + (extra[t] ?? 0) - offBoard(t) - (t === "troopA" || t === "troopB" ? 1.5 : t === "gunner" ? 0.5 : 0);
+      have(t) + (extra[t] ?? 0) - offBoard(t) - (CARDS[t].kind === "rifles" ? 1.5 : CARDS[t].kind === "heavy" ? 0.5 : 0);
     choices.sort((a, b) => weight(a) - weight(b));
     const pick = choices[0];
     if (isOff(pick) && !extra[pick]) room -= 1;
@@ -65,9 +65,9 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
   for (const option of cardOptions(state, side, card)) {
     if (!option.enabled) continue;
     const unit = actingUnit(state, side, card, option);
-    // Push repeats a Rifles action and Guide is a 1-hex move: score them as such.
-    const base = { ...cardBase, sub: option.sub, mover: option.mover };
-    const act = option.act === "push" ? option.sub! : option.act === "guide" ? "move" : option.act;
+    // Guide is a 1-hex move: score it as such.
+    const base = { ...cardBase, back: option.back, mover: option.mover };
+    const act = option.act === "guide" ? "move" : option.act;
     const at = out.length;
     switch (act) {
       case "hold":
@@ -79,12 +79,19 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
       case "rally":
         out.push({ action: { ...base, act: "rally" }, score: 100 });
         break;
-      case "sabotage":
-        out.push({ action: { ...base, act: "sabotage" }, score: 9 });
+      case "fix":
+        out.push({ action: { ...base, act: "fix" }, score: 30 });
+        break;
+      case "conceal":
+        out.push({ action: { ...base, act: "conceal" }, score: 9 });
+        break;
+      case "push":
+        // Getting a played card back is worth about one more order.
+        out.push({ action: { ...base, act: "push" }, score: kindOf(option.back as UnitId) === "rifles" ? 20 : 16 });
         break;
       case "reinforce":
       {
-        const picks = reinforcePicks(state, side, option.spec.n ?? 1);
+        const picks = reinforcePicks(state, side, option.spec.n ?? 1, option.pool);
         out.push({ action: { ...base, act: "reinforce", picks }, score: (13 + state.round * 0.5) * (1 + 0.3 * (picks.length - 1)) });
       }
         break;
@@ -100,7 +107,7 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
           const value =
             act === "suppress"
               ? 12
-              : 26 + (left === 1 ? 22 : 0) + (target.id === "troopA" || target.id === "troopB" ? 6 : 0);
+              : 26 + (left === 1 ? 22 : 0) + (kindOf(target.id) === "rifles" ? 6 : 0);
           out.push({ action: { ...base, act: option.act, target: id }, score: odds.chance * value });
         }
         break;
@@ -108,19 +115,20 @@ function scoreCard(state: GameState, side: Side, card: Card): Scored[] {
         for (const hex of option.targets!) {
           const cover = TERRAIN[sc.terrain[hex]!].cover - TERRAIN[sc.terrain[unit!.hex]!].cover;
           let score: number;
-          if (unit!.id === "troopA" || unit!.id === "troopB") {
+          if (kindOf(unit!.id) === "rifles") {
             // Head for objectives the Pathfinder has already opened up.
             const open = wanted.filter((h) => onPath(state, side, h));
             const goals = open.length ? open : wanted;
             score = 8 * (nearest(unit!.hex, goals) - nearest(hex, goals)) + cover;
             if (hex in sc.objectives && state.flags[hex] !== side) score += 6;
           } else {
-            const ideal = unit!.id === "sniper" ? 5 : unit!.id === "gunner" ? 4 : 2;
+            const kind = kindOf(unit!.id);
+            const ideal = kind === "marksman" ? 5 : kind === "heavy" ? 4 : 2;
             const foeHexes = foes.map((f) => f.hex);
             score =
               4 * (Math.abs(nearest(unit!.hex, foeHexes) - ideal) - Math.abs(nearest(hex, foeHexes) - ideal)) +
               2 * cover;
-            if (unit!.id === "scout") {
+            if (kind === "pathfinder") {
               // Scouting: open new hexes, above all towards objectives not yet on a path.
               const unscouted = wanted.filter((h) => !onPath(state, side, h));
               score += 10 * (nearest(unit!.hex, unscouted) - nearest(hex, unscouted)) + (onPath(state, side, hex) ? 0 : 4);

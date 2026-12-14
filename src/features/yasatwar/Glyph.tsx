@@ -1,42 +1,68 @@
 import * as React from "react";
-import { CardType } from "./engine/data";
+import { CARDS, CardType } from "./engine/data";
 
 /**
  * Function-first unit symbols drawn in a 24x24 box using currentColor.
  * Deliberately plain: shape and letter tell units apart at a glance.
  */
+/** A small squad letter in the bottom-right corner of a glyph. */
+function SquadTag({ letter }: { letter: string }) {
+  return (
+    <text x="21.5" y="23.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="currentColor" fontFamily="system-ui, sans-serif">
+      {letter}
+    </text>
+  );
+}
+
 export function GlyphShape({ type }: { type: CardType }) {
   const line = { fill: "none", stroke: "currentColor", strokeWidth: 2.6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-  switch (type) {
-    case "scout":
-      return <path {...line} d="M6 12 L12 6 L18 12 M6 19 L12 13 L18 19" />;
-    case "troopA":
-    case "troopB":
+  const def = CARDS[type];
+  const tag = def.squad ? <SquadTag letter={def.squad} /> : null;
+  switch (def.kind) {
+    case "pathfinder":
       return (
-        <text x="12" y="18.5" textAnchor="middle" fontSize="18" fontWeight="800" fill="currentColor" fontFamily="system-ui, sans-serif">
-          {type === "troopA" ? "A" : "B"}
-        </text>
+        <g>
+          <path {...line} d="M4 11 L10 5 L16 11 M4 18 L10 12 L16 18" />
+          {tag}
+        </g>
       );
-    case "gunner":
-      return <path {...line} strokeWidth={3.2} d="M6.5 6v12 M12 6v12 M17.5 6v12" />;
-    case "sniper":
+    case "rifles":
+      // Crossed lines: the classic infantry mark.
+      return (
+        <g>
+          <rect x="2.5" y="5" width="15" height="12" rx="1.5" {...line} strokeWidth={2.2} />
+          <path {...line} strokeWidth={2.2} d="M2.5 5 L17.5 17 M17.5 5 L2.5 17" />
+          {tag}
+        </g>
+      );
+    case "heavy":
+      return (
+        <g>
+          <path {...line} strokeWidth={3.2} d="M4.5 5v12 M10 5v12 M15.5 5v12" />
+          {tag}
+        </g>
+      );
+    case "marksman":
       return (
         <g {...line} strokeWidth={2.2}>
           <circle cx="12" cy="12" r="5.5" />
           <path d="M12 2.5v5 M12 16.5v5 M2.5 12h5 M16.5 12h5" />
         </g>
       );
+  }
+  switch (type) {
     case "major":
       return <path fill="currentColor" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />;
     case "captain":
       return <path {...line} strokeWidth={3.2} d="M5 8.5h14 M5 15.5h14" />;
     case "adjutantA":
     case "adjutantB":
+    case "adjutantC":
       return (
         <g>
           <path {...line} d="M6 9 L12 3.5 L18 9" />
           <text x="12" y="21.5" textAnchor="middle" fontSize="13" fontWeight="800" fill="currentColor" fontFamily="system-ui, sans-serif">
-            {type === "adjutantA" ? "A" : "B"}
+            {def.squad}
           </text>
         </g>
       );

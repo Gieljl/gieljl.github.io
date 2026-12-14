@@ -10,20 +10,42 @@ export const SIDES = [
   { name: "Nox", color: "#7a55d6", dark: "#3d2787", light: "#cdbcff" },
 ] as const;
 
-export type UnitId = "scout" | "troopA" | "troopB" | "gunner" | "sniper";
-export const UNIT_IDS: UnitId[] = ["scout", "troopA", "troopB", "gunner", "sniper"];
+export type Squad = "A" | "B" | "C";
+export const SQUADS: Squad[] = ["A", "B", "C"];
+export type UnitKind = "rifles" | "pathfinder" | "heavy" | "marksman";
 
-export type CardType = UnitId | "major" | "captain" | "adjutantA" | "adjutantB" | "static";
+export type UnitId =
+  | "riflesA"
+  | "riflesB"
+  | "riflesC"
+  | "pathA"
+  | "pathB"
+  | "pathC"
+  | "heavyA"
+  | "heavyB"
+  | "heavyC"
+  | "marksman";
+export const UNIT_IDS: UnitId[] = [
+  "riflesA",
+  "riflesB",
+  "riflesC",
+  "pathA",
+  "pathB",
+  "pathC",
+  "heavyA",
+  "heavyB",
+  "heavyC",
+  "marksman",
+];
+
+export type CardType = UnitId | "major" | "captain" | "adjutantA" | "adjutantB" | "adjutantC" | "static";
 export const CARD_TYPES: CardType[] = [
   "major",
   "captain",
   "adjutantA",
   "adjutantB",
-  "scout",
-  "troopA",
-  "troopB",
-  "gunner",
-  "sniper",
+  "adjutantC",
+  ...UNIT_IDS,
   "static",
 ];
 
@@ -32,7 +54,8 @@ export type ActionId =
   | "shoot"
   | "capture"
   | "suppress"
-  | "sabotage"
+  | "fix"
+  | "conceal"
   | "rally"
   | "reinforce"
   | "guide"
@@ -43,7 +66,7 @@ export type ActionId =
 export interface ActionSpec {
   id: ActionId;
   name: string;
-  /** Move distance, cards drawn, cards picked, or hexes for Sabotage. */
+  /** Move distance, cards drawn or cards picked. */
   n?: number;
   dice?: number;
   text: string;
@@ -52,47 +75,84 @@ export interface ActionSpec {
 export interface CardDef {
   type: CardType;
   name: string;
-  /** Two-letter label used on tokens and compact cards. */
+  /** Short label used on compact cards. */
   short: string;
   initiative: number;
   role: "command" | "unit" | "dead";
+  /** Unit cards: the kind of unit. */
+  kind?: UnitKind;
+  /** Unit and Adjutant cards: the squad they belong to. */
+  squad?: Squad;
   blurb: string;
   actions: ActionSpec[];
 }
 
-const trooper = (type: "troopA" | "troopB", initiative: number): CardDef => ({
-  type,
-  name: type === "troopA" ? "Rifles A" : "Rifles B",
-  short: type === "troopA" ? "A" : "B",
-  initiative,
-  role: "unit",
-  blurb: "Line squad. The only unit that can capture objectives.",
+const KIND_NAME: Record<UnitKind, string> = {
+  rifles: "Rifles",
+  pathfinder: "Pathfinder",
+  heavy: "Heavy",
+  marksman: "Marksman",
+};
+
+const squadUnit = (kind: Exclude<UnitKind, "marksman">, squad: Squad): CardDef => {
+  const base = { name: `${KIND_NAME[kind]} ${squad}`, squad, kind, role: "unit" as const };
+  switch (kind) {
+    case "rifles":
+      return {
+        ...base,
+        type: `rifles${squad}`,
+        short: `R${squad}`,
+        initiative: 5,
+        blurb: `Line squad ${squad}. The only unit that can capture objectives.`,
+        actions: [
+          { id: "move", name: "Advance", n: 1, text: "Move 1 hex along your paths." },
+          { id: "shoot", name: "Attack", dice: 2, text: "Attack any enemy unit with 2 d10." },
+          { id: "capture", name: "Capture", text: "Plant your flag on the objective this squad stands on." },
+        ],
+      };
+    case "pathfinder":
+      return {
+        ...base,
+        type: `path${squad}`,
+        short: `P${squad}`,
+        initiative: 6,
+        blurb: `Scout of squad ${squad}. Opens paths for the other units, but exploring clogs your deck with Static.`,
+        actions: [
+          { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes, anywhere. Every hex it enters becomes a path. Opening new hexes adds 1 Static from your supply to your discard pile." },
+          { id: "shoot", name: "Attack", dice: 1, text: "Attack any enemy unit with 1 d10." },
+          { id: "fix", name: "Fix", n: 1, text: "Remove 1 Static from your hand and draw 1 card." },
+          { id: "conceal", name: "Conceal", n: 1, text: "Put 1 Static from the enemy's supply on the enemy's discard pile." },
+        ],
+      };
+    case "heavy":
+      return {
+        ...base,
+        type: `heavy${squad}`,
+        short: `H${squad}`,
+        initiative: 3,
+        blurb: `Fire support of squad ${squad}. Pins enemies in place.`,
+        actions: [
+          { id: "move", name: "Reposition", n: 1, text: "Move 1 hex along your paths." },
+          { id: "shoot", name: "Barrage", dice: 2, text: "Attack any enemy unit with 2 d10." },
+          { id: "suppress", name: "Suppress", dice: 4, text: "Roll 4 d10 at an enemy unit. A hit pins it instead of removing a card." },
+        ],
+      };
+  }
+};
+
+const adjutant = (squad: Squad): CardDef => ({
+  type: `adjutant${squad}`,
+  name: `Adjutant ${squad}`,
+  short: `A${squad}`,
+  initiative: 7,
+  role: "command",
+  squad,
+  blurb: `Command card of squad ${squad}. No token on the map.`,
   actions: [
-    { id: "move", name: "Advance", n: 2, text: "Move up to 2 hexes." },
-    { id: "shoot", name: "Fire", dice: 2, text: "Attack any enemy unit with 2 d10." },
-    { id: "capture", name: "Capture", text: "Plant your flag on the objective this squad stands on." },
+    { id: "reinforce", name: "Reinforce", n: 2, text: `Add up to 2 squad ${squad} cards from your reserve to your discard pile.` },
+    { id: "push", name: "Push", n: 1, text: `Take 1 squad ${squad} card you played this round back into your hand, to play it again.` },
   ],
 });
-
-const adjutant = (type: "adjutantA" | "adjutantB"): CardDef => {
-  const squad = type === "adjutantA" ? "A" : "B";
-  return {
-    type,
-    name: `Adjutant ${squad}`,
-    short: `A${squad}`,
-    initiative: 7,
-    role: "command",
-    blurb: `Command card of squad ${squad}. No token on the map.`,
-    actions: [
-      { id: "reinforce", name: "Reinforce", n: 1, text: "Add 1 card from your reserve to your discard pile." },
-      {
-        id: "push",
-        name: `Push ${squad}`,
-        text: `Play a Rifles ${squad} card you already played this round again: Rifles ${squad} takes one of its actions once more.`,
-      },
-    ],
-  };
-};
 
 export const CARDS: Record<CardType, CardDef> = {
   major: {
@@ -103,8 +163,8 @@ export const CARDS: Record<CardType, CardDef> = {
     role: "command",
     blurb: "Senior command card. Only one in the deck. No token on the map.",
     actions: [
-      { id: "reinforce", name: "Reinforce", n: 3, text: "Add up to 3 cards from your reserve to your discard pile." },
-      { id: "rally", name: "Rally", n: 2, text: "Draw 2 cards and play them this turn." },
+      { id: "reinforce", name: "Reinforce", n: 3, text: "Add up to 3 cards of your choice from your reserve to your discard pile." },
+      { id: "rally", name: "Rally", n: 2, text: "Draw 2 cards now and play them this turn." },
     ],
   },
   captain: {
@@ -115,50 +175,33 @@ export const CARDS: Record<CardType, CardDef> = {
     role: "command",
     blurb: "Command card. Only one in the deck. No token on the map.",
     actions: [
-      { id: "reinforce", name: "Reinforce", n: 1, text: "Add 1 card from your reserve to your discard pile." },
-      { id: "guide", name: "Guide", n: 1, text: "Move any one of your units (not pinned) up to 1 hex." },
+      { id: "reinforce", name: "Reinforce", n: 1, text: "Add 1 card of your choice from your reserve to your discard pile." },
+      { id: "guide", name: "Guide", n: 1, text: "Move any one of your units (not pinned) 1 hex." },
     ],
   },
-  adjutantA: adjutant("adjutantA"),
-  adjutantB: adjutant("adjutantB"),
-  scout: {
-    type: "scout",
-    name: "Pathfinder",
-    short: "PF",
-    initiative: 6,
-    role: "unit",
-    blurb: "Fast and hard to hit. Scouts the way: other units only enter hexes a Pathfinder has entered. Clogs the enemy deck with Static.",
-    actions: [
-      { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes. Every hex it enters becomes a path for your other units." },
-      { id: "shoot", name: "Fire", dice: 1, text: "Attack any enemy unit with 1 d10." },
-      { id: "sabotage", name: "Sabotage", n: 2, text: "If an enemy unit is within 2 hexes, the enemy adds a Static card to their discard pile." },
-    ],
-  },
-  troopA: trooper("troopA", 5),
-  troopB: trooper("troopB", 5),
-  gunner: {
-    type: "gunner",
-    name: "Heavy",
-    short: "HV",
-    initiative: 3,
-    role: "unit",
-    blurb: "Slow fire support. Pins enemies in place.",
-    actions: [
-      { id: "move", name: "Reposition", n: 1, text: "Move 1 hex." },
-      { id: "shoot", name: "Barrage", dice: 3, text: "Attack any enemy unit with 3 d10." },
-      { id: "suppress", name: "Suppress", dice: 3, text: "3 d10 at +1 to hit. A hit pins the target instead of removing a card." },
-    ],
-  },
-  sniper: {
-    type: "sniper",
+  adjutantA: adjutant("A"),
+  adjutantB: adjutant("B"),
+  adjutantC: adjutant("C"),
+  riflesA: squadUnit("rifles", "A"),
+  riflesB: squadUnit("rifles", "B"),
+  riflesC: squadUnit("rifles", "C"),
+  pathA: squadUnit("pathfinder", "A"),
+  pathB: squadUnit("pathfinder", "B"),
+  pathC: squadUnit("pathfinder", "C"),
+  heavyA: squadUnit("heavy", "A"),
+  heavyB: squadUnit("heavy", "B"),
+  heavyC: squadUnit("heavy", "C"),
+  marksman: {
+    type: "marksman",
     name: "Marksman",
     short: "MK",
     initiative: 4,
     role: "unit",
-    blurb: "Sharpshooter. Ignores cover and distance.",
+    kind: "marksman",
+    blurb: "Sharpshooter. Not part of a squad. Moves like a Pathfinder, without needing a path.",
     actions: [
-      { id: "move", name: "Reposition", n: 1, text: "Move 1 hex." },
-      { id: "shoot", name: "Aimed shot", dice: 1, text: "Attack any enemy unit with 1 d10. Needs the target's armour +2, whatever the cover or distance." },
+      { id: "move", name: "Reposition+", n: 1, text: "Move 1 hex, also where you have no path yet." },
+      { id: "shoot", name: "Attack", dice: 3, text: "Attack any enemy unit with 3 d10." },
     ],
   },
   static: {
@@ -167,10 +210,16 @@ export const CARDS: Record<CardType, CardDef> = {
     short: "~",
     initiative: 1,
     role: "dead",
-    blurb: "Dead weight from enemy sabotage. It pollutes your deck for good: it can only be bid or discarded.",
+    blurb: "No unit and no actions. It clogs your deck when Pathfinders explore and when the enemy conceals. It can only be bid (initiative 1) or discarded; a Pathfinder can Fix it.",
     actions: [],
   },
 };
+
+export const kindOf = (id: UnitId): UnitKind => CARDS[id].kind!;
+/** Card types belonging to a squad (its three units). */
+export const squadTypes = (squad: Squad): UnitId[] => UNIT_IDS.filter((id) => CARDS[id].squad === squad);
+/** Units that may move where their side has no path yet. */
+export const movesFreely = (id: UnitId) => kindOf(id) === "pathfinder" || kindOf(id) === "marksman";
 
 export const HOLD: ActionSpec = { id: "hold", name: "Discard", text: "Discard this card without effect." };
 export const RECOVER: ActionSpec = {
@@ -179,32 +228,50 @@ export const RECOVER: ActionSpec = {
   text: "This unit is pinned. Spend the card to remove the pin.",
 };
 
+/**
+ * Cards per side: 5 Rifles, 3 Pathfinder and 3 Heavy cards per squad, 3
+ * Marksman cards, 1 Adjutant per squad, 1 Major and 1 Captain. Part of the
+ * unit cards starts in the deck, the rest in the reserve.
+ */
 export const START_DECK: Partial<Record<CardType, number>> = {
   major: 1,
   captain: 1,
   adjutantA: 1,
   adjutantB: 1,
-  scout: 2,
-  troopA: 3,
-  troopB: 3,
-  gunner: 2,
-  sniper: 2,
+  adjutantC: 1,
+  riflesA: 3,
+  riflesB: 3,
+  riflesC: 3,
+  pathA: 2,
+  pathB: 2,
+  pathC: 2,
+  heavyA: 2,
+  heavyB: 2,
+  heavyC: 2,
+  marksman: 2,
 };
 
-/** Command cards have no reserve: each deck holds exactly one of each. */
+/** Reinforcements, plus each side's supply of 10 Static cards. Command cards have no reserve. */
 export const START_RESERVE: Partial<Record<CardType, number>> = {
-  scout: 2,
-  troopA: 3,
-  troopB: 3,
-  gunner: 2,
-  sniper: 2,
+  riflesA: 2,
+  riflesB: 2,
+  riflesC: 2,
+  pathA: 1,
+  pathB: 1,
+  pathC: 1,
+  heavyA: 1,
+  heavyB: 1,
+  heavyC: 1,
+  marksman: 1,
+  static: 10,
 };
 
 export const HAND_SIZE = 4;
 /** Attacks roll ten-sided dice numbered 0 to 9. A 0 always hits. */
 export const DIE = 10;
-/** Base defence of each unit: the roll an adjacent attacker needs in the open. */
-export const ARMOR: Record<UnitId, number> = { scout: 6, troopA: 5, troopB: 5, gunner: 5, sniper: 6 };
+/** Base defence of each unit kind. */
+export const ARMOR_BY_KIND: Record<UnitKind, number> = { rifles: 5, pathfinder: 6, heavy: 5, marksman: 6 };
+export const ARMOR = Object.fromEntries(UNIT_IDS.map((id) => [id, ARMOR_BY_KIND[kindOf(id)]])) as Record<UnitId, number>;
 /** Friendly units may share a hex, up to this many. */
 export const STACK_LIMIT = 3;
 export const ROUND_CAP = 40;
@@ -246,6 +313,13 @@ export interface Scenario {
   /** Spawn hex for side 0, where reinforced units return to the board. Side 1 is mirrored. */
   spawn: number;
   target: number;
+}
+
+type Cell = [col: number, row: number];
+/** Start cells: squads A, B and C each share one hex; the Marksman has its own. */
+function squadStarts(a: Cell, b: Cell, c: Cell, marksman: Cell): Record<UnitId, Cell> {
+  const at: Record<Squad, Cell> = { A: a, B: b, C: c };
+  return Object.fromEntries(UNIT_IDS.map((id) => [id, CARDS[id].squad ? at[CARDS[id].squad!] : marksman])) as Record<UnitId, Cell>;
 }
 
 function makeScenario(def: {
@@ -290,7 +364,8 @@ export const SCENARIOS: Scenario[] = [
       [2, 2, 1],
       [2, 4, 1],
     ],
-    starts: { scout: [3, 5], troopA: [2, 5], troopB: [4, 5], gunner: [2, 6], sniper: [4, 6] },
+    // Each squad starts together on one hex.
+    starts: squadStarts([1, 5], [3, 5], [5, 5], [2, 6]),
     spawn: [3, 6],
     target: 8,
   }),
@@ -313,7 +388,7 @@ export const SCENARIOS: Scenario[] = [
       [2, 2, 1],
       [2, 4, 1],
     ],
-    starts: { scout: [2, 5], troopA: [1, 5], troopB: [3, 5], gunner: [1, 6], sniper: [3, 6] },
+    starts: squadStarts([1, 5], [2, 5], [3, 5], [1, 6]),
     spawn: [2, 6],
     target: 6,
   }),

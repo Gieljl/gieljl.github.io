@@ -58,7 +58,7 @@ const commit = (prev: Saved, action: Action): Saved => ({
   actions: [...prev.actions, action],
 });
 
-const STORAGE_KEY = "yasatwar:v3";
+const STORAGE_KEY = "yasatwar:v4";
 
 function loadSaved(): Saved | null {
   try {
@@ -158,14 +158,13 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
                 <tr>
                   <th>Card</th>
                   <th title="Cards in deck, hand and discard">In play</th>
-                  <th title="Reinforcements still available">Reserve</th>
+                  <th title="Reinforcements still available; for Static, your supply">Reserve</th>
                   <th>Lost</th>
                 </tr>
               </thead>
               <tbody>
                 {CARD_TYPES.map((type) => {
                   const inPlay = strength(game, side, type);
-                  if (type === "static" && inPlay === 0) return null;
                   const off = CARDS[type].role === "unit" && unitOf(game, side, type as UnitId).hex < 0;
                   return (
                     <tr key={type} className={off ? "yw-off" : undefined} onClick={() => onInfo(type)}>
@@ -180,7 +179,7 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
                         {off && <span className="yw-off-tag" title="Off the board: reinforce to return at the spawn hex">off</span>}
                       </td>
                       <td className={p.reserve[type] > 0 ? "yw-reserve" : undefined}>
-                        {type === "static" ? "·" : p.reserve[type]}
+                        {p.reserve[type]}
                       </td>
                       <td>{type === "static" ? "·" : p.lost[type]}</td>
                     </tr>
@@ -254,10 +253,10 @@ function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
   );
 }
 
-function ReinforceDialog({ game, side, max, onConfirm, onClose }: { game: GameState; side: Side; max: number; onConfirm: (picks: CardType[]) => void; onClose: () => void }) {
+function ReinforceDialog({ game, side, max, pool, onConfirm, onClose }: { game: GameState; side: Side; max: number; pool?: CardType[]; onConfirm: (picks: CardType[]) => void; onClose: () => void }) {
   const [picks, setPicks] = React.useState<CardType[]>([]);
   const p = game.players[side];
-  const types = reinforceable(game, side);
+  const types = reinforceable(game, side, pool);
   const count = (t: CardType) => picks.filter((x) => x === t).length;
   const isOff = (t: CardType) => CARDS[t].role === "unit" && unitOf(game, side, t as UnitId).hex < 0;
   // Units returning to the board all land on the spawn hex, which has limited room.
@@ -320,7 +319,7 @@ function ReinforceDialog({ game, side, max, onConfirm, onClose }: { game: GameSt
 function Rules() {
   return (
     <div className="yw-rules">
-      <p>Two squads fight over objectives. Your deck of cards is both your orders and your squad's health.</p>
+      <p>Two forces fight over objectives. Your deck of cards is both your orders and your force's health.</p>
       <h3>Each round</h3>
       <ol>
         <li><b>Bid.</b> Both players draw 4 cards and secretly bid one. The higher initiative number goes first and takes the initiative token ⚑. On a tie, the player holding the token keeps it and goes first. Bid cards are discarded. In round 1 the token goes to a random player.</li>
@@ -328,22 +327,28 @@ function Rules() {
         <li><b>Score.</b> Each objective (★) you hold scores its value. First to the target wins.</li>
       </ol>
       <h3>Cards and units</h3>
-      <p>A unit card orders the matching token on the map. Only Rifles squads can capture objectives; a flag stays until an enemy squad captures the hex.</p>
-      <p>Command cards have no token and only one copy each in your deck:</p>
+      <p>Your force has three squads, A, B and C, each with Rifles, a Pathfinder and a Heavy, plus one Marksman. A unit card orders the matching token on the map. Only Rifles can capture objectives; a flag stays until an enemy squad captures the hex.</p>
       <ul>
-        <li><b>Major</b> (initiative 9): Reinforce 3 or Rally 2.</li>
-        <li><b>Captain</b> (initiative 8): Reinforce 1 or Guide: move any one of your units (not pinned) 1 hex.</li>
-        <li><b>Adjutant A / B</b> (initiative 7, one per Rifles squad): Reinforce 1 or Push: if you played a card of that squad this round (not as your bid), the squad takes one of its actions again.</li>
+        <li><b>Rifles</b> (initiative 5, 5 cards per squad): Advance 1 hex, Attack with 2 dice, or Capture.</li>
+        <li><b>Pathfinder</b> (initiative 6, 3 cards per squad): Dash up to 2 hexes and make paths, Attack with 1 die, Fix (remove 1 Static from your hand and draw 1 card) or Conceal (put 1 Static from the enemy's supply on the enemy's discard pile).</li>
+        <li><b>Heavy</b> (initiative 3, 3 cards per squad): Reposition 1 hex, Barrage with 2 dice, or Suppress with 4 dice (a hit pins).</li>
+        <li><b>Marksman</b> (initiative 4, 3 cards): Reposition+ 1 hex, also without a path, or Attack with 3 dice.</li>
       </ul>
-      <p>Initiative of the unit cards: Pathfinder 6, Rifles 5, Marksman 4, Heavy 3. Static is 1.</p>
+      <p>Command cards have no token:</p>
+      <ul>
+        <li><b>Major</b> (initiative 9, 1 card): Reinforce 3 (any cards) or Rally 2 (draw 2 cards now).</li>
+        <li><b>Captain</b> (initiative 8, 1 card): Reinforce 1 (any card) or Guide: move any one of your units (not pinned) 1 hex.</li>
+        <li><b>Adjutant A, B, C</b> (initiative 7, 1 per squad): Reinforce 2 (cards of its own squad only) or Push: take 1 card of its squad that you played this round (not your bid) back into your hand, to play it again.</li>
+      </ul>
+      <p>Part of the unit cards start in your deck, the rest in your reserve, ready for Reinforce.</p>
       <h3>Pathfinding</h3>
-      <p>Your Pathfinder moves freely; every other unit may only enter hexes on your paths, marked with a footprint icon in your colour. You start with paths on your start hexes and your spawn hex; every hex your Pathfinder enters (its route included) joins them for good. Without a Pathfinder on the board, no new paths are opened.</p>
+      <p>Pathfinders move freely; Rifles and Heavies may only enter hexes on your paths, marked with a footprint icon in your colour. The Marksman's Reposition+ does not need a path either, but it does not make one. You start with paths on your start hexes and your spawn hex; every hex a Pathfinder enters (its route included) joins them for good. Exploring has a price: each time a Pathfinder opens new hexes, 1 Static from your own supply goes to your discard pile.</p>
       <h3>Attacks</h3>
-      <p>Roll the listed number of ten-sided dice (d10, numbered 0 to 9). A die hits when it rolls the target's defence or higher, and a 0 always hits, whatever the defence. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus the distance: count the hexes up to and including the defender's hex, not the attacker's own hex (adjacent is +1, two hexes away +2). The Marksman ignores cover and distance: it always needs armour +2. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
+      <p>Roll the listed number of ten-sided dice (d10, numbered 0 to 9). A die hits when it rolls the target's defence or higher, and a 0 always hits, whatever the defence. Defence is the unit's armour (5, or 6 for Pathfinders and Marksmen), plus the cover of its hex, plus the distance: count the hexes up to and including the defender's hex, not the attacker's own hex (adjacent is +1, two hexes away +2). Any enemy unit can be attacked: there is no range limit. A hit removes one of that unit's cards for good: from the hand if there is one, otherwise from the discard pile, otherwise from the deck. Cards played this round are safe: they only reach the discard pile at the end of the round. If no card can be taken, the unit leaves the board. The dots under a token show how many cards it has.</p>
       <h3>Spawn hex ⊕</h3>
       <p>Each side has a spawn hex at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
       <h3>Pinned and Static</h3>
-      <p>A pinned unit must spend its next card to recover. Static cards do nothing: they are added by enemy Pathfinders and pollute your deck for good. You can only bid them (initiative 1) or discard them.</p>
+      <p>A pinned unit must spend its next card to recover. Each side has a supply of 10 Static cards. Static has no unit and no actions: it clogs your deck when your Pathfinders explore and when an enemy Pathfinder conceals. You can only bid it (initiative 1) or discard it, or remove it from your hand with a Pathfinder's Fix, which returns it to your supply.</p>
       <h3>Terrain</h3>
       <ul>
         {Object.values(TERRAIN).map((t) => (
@@ -602,9 +607,9 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       ? { ...o, enabled: false, reason: "Tutorial: try the action the coach suggests first." }
       : o,
   );
-  const pendingAct = pending ? pending.sub ?? pending.act : null;
+  const pendingAct = pending ? pending.act : null;
   const isAttack = pendingAct === "shoot" || pendingAct === "suppress";
-  /** The unit the pending action moves or fires with (a guided unit, a pushed squad or the card's own unit). */
+  /** The unit the pending action moves or fires with (a guided unit or the card's own unit). */
   const actor = selCard && pending ? actingUnit(game, viewer, selCard, pending) : selUnit;
 
   const pickOption = (o: Option) => {
@@ -614,7 +619,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       setChosenHex(null);
       setInspect(null);
     } else if (o.needs === "picks") setReinforce(o);
-    else dispatch({ t: "play", side: viewer, cardId: selCard.id, act: o.act, sub: o.sub, mover: o.mover });
+    else dispatch({ t: "play", side: viewer, cardId: selCard.id, act: o.act, back: o.back, mover: o.mover });
   };
 
   const targetsAt = (hex: number) =>
@@ -636,7 +641,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
 
   const confirmHex = () => {
     if (!selCard || !pending || chosenHex === null) return;
-    const base = { t: "play" as const, side: viewer, cardId: selCard.id, act: pending.act, sub: pending.sub, mover: pending.mover };
+    const base = { t: "play" as const, side: viewer, cardId: selCard.id, act: pending.act, mover: pending.mover };
     if (pending.units) {
       if (chosenTarget) dispatch({ ...base, target: chosenTarget });
     } else {
@@ -735,8 +740,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
             <span className="yw-muted">
               {" "}
               (armour {o.armor} + cover {o.cover} + distance {o.dist}
-              {pendingAct === "suppress" ? " − 1 suppress" : ""}
-              {actor.id === "sniper" ? ", marksman ignores cover" : ""})
+)
             </span>
             {choices.length > 1 && (
               <span className="yw-unit-pick">
@@ -971,6 +975,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           game={game}
           side={viewer}
           max={reinforce.spec.n ?? 1}
+          pool={reinforce.pool}
           onClose={() => setReinforce(null)}
           onConfirm={(picks) => dispatch({ t: "play", side: viewer, cardId: selCard.id, act: "reinforce", picks })}
         />
