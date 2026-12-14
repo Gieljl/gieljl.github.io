@@ -767,10 +767,11 @@ function resolve(state: GameState, action: Extract<Action, { t: "play" }>, card:
     }
     case "fix": {
       const i = p.hand.findIndex((c) => c.type === "static");
+      // The Static leaves the game for good: it does not return to the supply.
       p.hand.splice(i, 1);
-      p.reserve.static += 1;
+      p.lost.static += 1;
       const n = draw(state, side, spec.n ?? 1);
-      note(`${who} fixes comms: a Static goes back to the supply${n ? " and 1 card is drawn" : ""}.`);
+      note(`${who} fixes comms: a Static is removed from the game${n ? " and 1 card is drawn" : ""}.`);
       return;
     }
     case "conceal":

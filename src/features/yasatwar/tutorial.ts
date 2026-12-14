@@ -102,7 +102,7 @@ export const TUTORIAL: TutorialStep[] = [
   {
     title: "New paths",
     focus: "map",
-    text: "New footprint marks appeared where your Pathfinder went. Your other units can follow it there now. Static is a dead card: it can only be bid (initiative 1) or discarded, until a Pathfinder Fixes it.",
+    text: "New footprint marks appeared where your Pathfinder went. Your other units can follow it there now. Static is a dead card: it can only be bid (initiative 1) or discarded, until a Pathfinder Fixes it: Fix removes it from the game for good.",
   },
   {
     title: "Advance the Rifles",
@@ -161,7 +161,7 @@ export const TUTORIAL: TutorialStep[] = [
   },
   {
     title: "More orders",
-    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad. Rifles on a ★ objective can Capture it; your flag stays until an enemy squad takes it. A Pathfinder can Fix (remove a Static from your hand and draw a card) or Conceal (give the enemy a Static from their supply). The Marksman shoots 3 dice and may move 1 hex without a path.",
+    text: "The Captain can Reinforce 1 or Guide one of your units 1 hex. An Adjutant can also Reinforce 2, with cards of its own squad. Rifles on a ★ objective can Capture it; your flag stays until an enemy squad takes it. A Pathfinder can Fix (remove a Static in your hand from the game and draw a card) or Conceal (give the enemy a Static from their supply). The Marksman shoots 3 dice and may move 1 hex without a path.",
   },
   {
     title: "Forces, log and replay",

@@ -266,7 +266,9 @@ describe("yasatwar engine", () => {
     s = applyAction(s, { t: "play", side: 0, cardId: 7500, act: "fix" });
     expect(s.players[0].hand.some((c) => c.type === "static")).toBe(false);
     expect(s.players[0].hand).toHaveLength(2);
-    expect(s.players[0].reserve.static).toBe(11);
+    // removed from the game: not back in the supply
+    expect(s.players[0].reserve.static).toBe(10);
+    expect(s.players[0].lost.static).toBe(1);
     const before = s.players[1].discard.length;
     s = applyAction(s, { t: "play", side: 0, cardId: 7502, act: "conceal" });
     expect(s.players[1].discard.length).toBe(before + 1);

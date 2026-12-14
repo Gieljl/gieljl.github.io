@@ -181,7 +181,7 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
                       <td className={p.reserve[type] > 0 ? "yw-reserve" : undefined}>
                         {p.reserve[type]}
                       </td>
-                      <td>{type === "static" ? "·" : p.lost[type]}</td>
+                      <td>{p.lost[type]}</td>
                     </tr>
                   );
                 })}
@@ -330,7 +330,7 @@ function Rules() {
       <p>Your force has three squads, A, B and C, each with Rifles, a Pathfinder and a Heavy, plus one Marksman. A unit card orders the matching token on the map. Only Rifles can capture objectives; a flag stays until an enemy squad captures the hex.</p>
       <ul>
         <li><b>Rifles</b> (initiative 5, 5 cards per squad): Advance 1 hex, Attack with 2 dice, or Capture.</li>
-        <li><b>Pathfinder</b> (initiative 6, 3 cards per squad): Dash up to 2 hexes and make paths, Attack with 1 die, Fix (remove 1 Static from your hand and draw 1 card) or Conceal (put 1 Static from the enemy's supply on the enemy's discard pile).</li>
+        <li><b>Pathfinder</b> (initiative 6, 3 cards per squad): Dash up to 2 hexes and make paths, Attack with 1 die, Fix (remove 1 Static in your hand from the game and draw 1 card) or Conceal (put 1 Static from the enemy's supply on the enemy's discard pile).</li>
         <li><b>Heavy</b> (initiative 3, 3 cards per squad): Reposition 1 hex, Barrage with 2 dice, or Suppress with 4 dice (a hit pins).</li>
         <li><b>Marksman</b> (initiative 4, 3 cards): Reposition+ 1 hex, also without a path, or Attack with 3 dice.</li>
       </ul>
@@ -348,7 +348,7 @@ function Rules() {
       <h3>Spawn hex ⊕</h3>
       <p>Each side has a spawn hex at its edge of the map. When you reinforce a unit that is off the board, it returns there (as long as no enemy stands on it). You lose when you have no units on the board and none can return.</p>
       <h3>Pinned and Static</h3>
-      <p>A pinned unit must spend its next card to recover. Each side has a supply of 10 Static cards. Static has no unit and no actions: it clogs your deck when your Pathfinders explore and when an enemy Pathfinder conceals. You can only bid it (initiative 1) or discard it, or remove it from your hand with a Pathfinder's Fix, which returns it to your supply.</p>
+      <p>A pinned unit must spend its next card to recover. Each side has a supply of 10 Static cards. Static has no unit and no actions: it clogs your deck when your Pathfinders explore and when an enemy Pathfinder conceals. You can only bid it (initiative 1) or discard it, or remove it from your hand with a Pathfinder's Fix: it then leaves the game for good.</p>
       <h3>Terrain</h3>
       <ul>
         {Object.values(TERRAIN).map((t) => (
