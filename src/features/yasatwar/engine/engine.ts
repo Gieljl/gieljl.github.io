@@ -248,7 +248,25 @@ function relocate(state: GameState, unit: Unit, to: number) {
 
 // ---------------------------------------------------------------- setup
 
-export function newGame(scenarioId: string, seed: number): GameState {
+export interface SetupOptions {
+  /** Per side, card types to put on top of the deck, in draw order (used by the tutorial). */
+  stacks?: [CardType[], CardType[]];
+  /** Who holds the initiative token at the start (random otherwise). */
+  initiative?: Side;
+}
+
+/** Move cards of the given types to the top of the deck so they are drawn in that order. */
+function stackDeck(deck: Card[], order: CardType[]) {
+  const top: Card[] = [];
+  for (const type of order) {
+    const i = deck.findIndex((c) => c.type === type);
+    if (i >= 0) top.push(deck.splice(i, 1)[0]);
+  }
+  // The deck is drawn from the end.
+  deck.push(...top.reverse());
+}
+
+export function newGame(scenarioId: string, seed: number, options: SetupOptions = {}): GameState {
   const sc = getScenario(scenarioId);
   const state: GameState = {
     scenarioId: sc.id,
@@ -276,8 +294,10 @@ export function newGame(scenarioId: string, seed: number): GameState {
     for (const type of CARD_TYPES) {
       for (let i = 0; i < (START_DECK[type] ?? 0); i++) deck.push({ id: state.nextCardId++, type });
     }
+    shuffle(state, deck);
+    if (options.stacks) stackDeck(deck, options.stacks[side]);
     state.players[side] = {
-      deck: shuffle(state, deck),
+      deck,
       hand: [],
       discard: [],
       played: [],
@@ -294,6 +314,7 @@ export function newGame(scenarioId: string, seed: number): GameState {
     if (!state.paths[side].includes(spawn)) state.paths[side].push(spawn);
   }
   state.initiative = rand(state) < 0.5 ? 0 : 1;
+  if (options.initiative !== undefined) state.initiative = options.initiative;
   log(state, null, `${sc.name}: first to ${sc.target} victory points wins.`);
   startRound(state);
   return state;
@@ -358,7 +379,8 @@ export interface Odds {
   chance: number;
   armor: number;
   cover: number;
-  rangePenalty: number;
+  /** Hexes to the target, the target's hex included (fixed at 2 for the Marksman). */
+  dist: number;
 }
 
 /** A d10 (0-9) hits on a 0, whatever the defence, or when it reaches the defence. */
@@ -375,21 +397,22 @@ export function attackOdds(state: GameState, attacker: Unit, target: Unit, act: 
   const dice = spec.dice ?? 1;
   const armor = ARMOR[target.id];
   let cover = TERRAIN[sc.terrain[target.hex]!].cover;
-  let rangePenalty = distance(sc, attacker.hex, target.hex);
+  let dist = distance(sc, attacker.hex, target.hex);
   if (attacker.id === "sniper") {
     cover = 0;
-    rangePenalty = 2;
+    dist = 2;
   }
-  const need = armor + cover + rangePenalty - (act === "suppress" ? 1 : 0);
+  const need = armor + cover + dist - (act === "suppress" ? 1 : 0);
   // Faces 1-9 that reach the defence, plus the 0 that always hits.
   const faces = Math.min(DIE, 1 + Math.max(0, DIE - Math.max(1, need)));
   const chance = 1 - Math.pow(1 - faces / DIE, dice);
-  return { dice, need, chance, armor, cover, rangePenalty };
+  return { dice, need, chance, armor, cover, dist };
 }
 
-function enemiesInRange(state: GameState, unit: Unit, range: number): Unit[] {
+/** Enemy units within `hexes` of the unit (Sabotage). */
+function enemiesWithin(state: GameState, unit: Unit, hexes: number): Unit[] {
   const sc = scenarioOf(state);
-  return liveUnits(state, other(unit.side)).filter((e) => distance(sc, unit.hex, e.hex) <= range);
+  return liveUnits(state, other(unit.side)).filter((e) => distance(sc, unit.hex, e.hex) <= hexes);
 }
 
 /** The side's spawn hex: where a reinforced unit returns to the board. */
@@ -456,11 +479,12 @@ function unitOptions(state: GameState, side: Side, unit: Unit, specs: ActionSpec
       }
       case "shoot":
       case "suppress": {
-        let enemies = enemiesInRange(state, unit, spec.range ?? 1);
-        if (!enemies.length) return off("No enemy in range.", "hex");
+        // No range limit: distance only makes the shot harder (see attackOdds).
+        let enemies = liveUnits(state, other(side));
+        if (!enemies.length) return off("No enemy on the board.", "hex");
         if (spec.id === "suppress") {
           enemies = enemies.filter((e) => !e.pinned);
-          if (!enemies.length) return off("Every enemy in range is already pinned.", "hex");
+          if (!enemies.length) return off("Every enemy is already pinned.", "hex");
         }
         return {
           key: spec.id,
@@ -478,7 +502,7 @@ function unitOptions(state: GameState, side: Side, unit: Unit, specs: ActionSpec
         return { key: "capture", act: "capture", spec, enabled: true, needs: "none" };
       }
       case "sabotage":
-        return enemiesInRange(state, unit, spec.range ?? 2).length
+        return enemiesWithin(state, unit, spec.n ?? 2).length
           ? { key: "sabotage", act: "sabotage", spec, enabled: true, needs: "none" }
           : off("No enemy within 2 hexes.");
       default:

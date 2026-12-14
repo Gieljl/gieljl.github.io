@@ -1,4 +1,4 @@
-// YasatWar — static game data: card definitions, terrain, scenarios and
+// YasatWar: static game data: card definitions, terrain, scenarios and
 // hex-grid maths. Everything here is plain data so the same module can be
 // shared by the browser and (later) an online game server.
 
@@ -43,10 +43,9 @@ export type ActionId =
 export interface ActionSpec {
   id: ActionId;
   name: string;
-  /** Move distance, cards drawn, cards picked or Static removed. */
+  /** Move distance, cards drawn, cards picked, or hexes for Sabotage. */
   n?: number;
   dice?: number;
-  range?: number;
   text: string;
 }
 
@@ -70,7 +69,7 @@ const trooper = (type: "troopA" | "troopB", initiative: number): CardDef => ({
   blurb: "Line squad. The only unit that can capture objectives.",
   actions: [
     { id: "move", name: "Advance", n: 2, text: "Move up to 2 hexes." },
-    { id: "shoot", name: "Fire", dice: 2, range: 4, text: "Attack with 2 d10, range 4." },
+    { id: "shoot", name: "Fire", dice: 2, text: "Attack any enemy unit with 2 d10." },
     { id: "capture", name: "Capture", text: "Plant your flag on the objective this squad stands on." },
   ],
 });
@@ -131,8 +130,8 @@ export const CARDS: Record<CardType, CardDef> = {
     blurb: "Fast and hard to hit. Scouts the way: other units only enter hexes a Pathfinder has entered. Clogs the enemy deck with Static.",
     actions: [
       { id: "move", name: "Dash", n: 2, text: "Move up to 2 hexes. Every hex it enters becomes a path for your other units." },
-      { id: "shoot", name: "Fire", dice: 1, range: 3, text: "Attack with 1 d10, range 3." },
-      { id: "sabotage", name: "Sabotage", range: 2, text: "If an enemy unit is within 2 hexes, the enemy adds a Static card to their discard pile." },
+      { id: "shoot", name: "Fire", dice: 1, text: "Attack any enemy unit with 1 d10." },
+      { id: "sabotage", name: "Sabotage", n: 2, text: "If an enemy unit is within 2 hexes, the enemy adds a Static card to their discard pile." },
     ],
   },
   troopA: trooper("troopA", 5),
@@ -146,8 +145,8 @@ export const CARDS: Record<CardType, CardDef> = {
     blurb: "Slow fire support. Pins enemies in place.",
     actions: [
       { id: "move", name: "Reposition", n: 1, text: "Move 1 hex." },
-      { id: "shoot", name: "Barrage", dice: 3, range: 5, text: "Attack with 3 d10, range 5." },
-      { id: "suppress", name: "Suppress", dice: 3, range: 5, text: "3 d10 at +1 to hit, range 5. A hit pins the target instead of removing a card." },
+      { id: "shoot", name: "Barrage", dice: 3, text: "Attack any enemy unit with 3 d10." },
+      { id: "suppress", name: "Suppress", dice: 3, text: "3 d10 at +1 to hit. A hit pins the target instead of removing a card." },
     ],
   },
   sniper: {
@@ -156,10 +155,10 @@ export const CARDS: Record<CardType, CardDef> = {
     short: "MK",
     initiative: 4,
     role: "unit",
-    blurb: "Long range. Ignores cover and distance.",
+    blurb: "Sharpshooter. Ignores cover and distance.",
     actions: [
       { id: "move", name: "Reposition", n: 1, text: "Move 1 hex." },
-      { id: "shoot", name: "Aimed shot", dice: 1, range: 7, text: "Attack with 1 d10, range 7. Needs the target's armour +2, whatever the cover or range." },
+      { id: "shoot", name: "Aimed shot", dice: 1, text: "Attack any enemy unit with 1 d10. Needs the target's armour +2, whatever the cover or distance." },
     ],
   },
   static: {

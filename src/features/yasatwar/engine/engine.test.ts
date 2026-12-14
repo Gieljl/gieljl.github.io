@@ -1,5 +1,6 @@
 import { CARDS, SCENARIOS, Side, distance, getScenario, mirrorHex, neighbors } from "./data";
 import { aiAction } from "./ai";
+import { newTutorialGame } from "../tutorial";
 import { GameState, applyAction, attackOdds, cardOptions, isHit, newGame, reachable, spawnHex, strength, unitOf, viewFor } from "./engine";
 
 const play = (state: GameState, maxSteps = 5000) => {
@@ -259,5 +260,19 @@ describe("yasatwar engine", () => {
     expect(isHit(0, 99)).toBe(true);
     expect(isHit(5, 6)).toBe(false);
     expect(isHit(6, 6)).toBe(true);
+  });
+
+  it("the tutorial deals its scripted hands and lets you win the first bid", () => {
+    const s = newTutorialGame();
+    expect(s.players[0].hand.map((c) => c.type).sort()).toEqual(["adjutantA", "captain", "scout", "troopA"]);
+    expect(Math.max(...s.players[1].hand.map((c) => CARDS[c.type].initiative))).toBeLessThan(CARDS.captain.initiative);
+    expect(s.players[0].deck.slice(-4).map((c) => c.type).sort()).toEqual(["gunner", "major", "sniper", "troopB"]);
+  });
+
+  it("any enemy can be shot: there is no range limit", () => {
+    const s = newGame("crossroads", 16);
+    const opt = cardOptions(s, 0, { id: 1, type: "troopA" }).find((o) => o.act === "shoot")!;
+    expect(opt.enabled).toBe(true);
+    expect(opt.units!.sort()).toEqual(["gunner", "scout", "sniper", "troopA", "troopB"]);
   });
 });

@@ -1,4 +1,4 @@
-/* YasatWar — field-map look: dark chrome, muted paper tiles, bold tokens. */
+/* YasatWar: field-map look: dark chrome, muted paper tiles, bold tokens. */
 .yw-root {
   --bg: #171a16;
   --panel: #23281f;
@@ -990,4 +990,91 @@
   color: #1b1a12;
   font-size: 12px;
   vertical-align: 2px;
+}
+
+/* ---------- tutorial */
+.yw-coach {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  background: #2f2a1a;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.yw-coach header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.yw-coach h3 {
+  margin: 4px 0;
+  color: var(--accent);
+  font-size: 16px;
+}
+.yw-coach p {
+  margin: 0 0 8px;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.yw-coach .yw-row {
+  margin-top: 0;
+  justify-content: flex-end;
+  align-items: center;
+}
+.yw-coach em {
+  margin-right: auto;
+}
+.yw-link {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  padding: 4px;
+}
+.yw-tut-glow {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  animation: yw-tut-glow 1.4s ease-in-out infinite;
+}
+@keyframes yw-tut-glow {
+  50% {
+    outline-color: transparent;
+  }
+}
+.yw-card-hint {
+  box-shadow: 0 0 0 3px var(--accent), 0 0 16px var(--accent);
+  animation: yw-tut-glow 1.4s ease-in-out infinite;
+}
+.yw-tut-start {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .yw-tut-glow,
+  .yw-card-hint {
+    animation: none;
+  }
+}
+/* While a card's actions are open, the coach shrinks to keep the map visible. */
+.yw-coach-compact {
+  padding: 6px 12px;
+}
+.yw-coach-compact header,
+.yw-coach-compact .yw-row {
+  display: none;
+}
+.yw-coach-compact h3 {
+  margin: 0 0 2px;
+  font-size: 14px;
+}
+.yw-coach-compact p {
+  margin: 0;
+  font-size: 13px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

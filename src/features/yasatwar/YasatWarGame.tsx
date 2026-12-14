@@ -38,6 +38,7 @@ import {
 import { aiAction } from "./engine/ai";
 import { Glyph, YasatWarLogo } from "./Glyph";
 import { MapView } from "./MapView";
+import { TUTORIAL, TutorialStep, cardTypeOf, newTutorialGame } from "./tutorial";
 
 type Mode = "ai" | "hotseat";
 
@@ -47,6 +48,8 @@ interface Saved {
   start: GameState;
   actions: Action[];
   game: GameState;
+  /** Tutorial progress: current step, and the number of actions when the last waiting step was done. */
+  tutorial?: { step: number; mark: number };
 }
 
 const commit = (prev: Saved, action: Action): Saved => ({
@@ -91,11 +94,11 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose?: ()
   );
 }
 
-function CardFace({ card, side, selected, tag, dim, onClick }: { card: Card; side: Side; selected?: boolean; tag?: string; dim?: boolean; onClick?: () => void }) {
+function CardFace({ card, side, selected, tag, dim, hint, onClick }: { card: Card; side: Side; selected?: boolean; tag?: string; dim?: boolean; hint?: boolean; onClick?: () => void }) {
   const def = CARDS[card.type];
   return (
     <button
-      className={`yw-card yw-role-${def.role}${selected ? " yw-card-sel" : ""}${dim ? " yw-card-dim" : ""}`}
+      className={`yw-card yw-role-${def.role}${selected ? " yw-card-sel" : ""}${dim ? " yw-card-dim" : ""}${hint ? " yw-card-hint" : ""}`}
       style={{ "--side": SIDES[side].color } as React.CSSProperties}
       onClick={onClick}
       aria-pressed={selected}
@@ -123,7 +126,7 @@ function CardInfo({ type }: { type: CardType }) {
       <ul>
         {def.actions.map((a) => (
           <li key={a.id}>
-            <b>{a.name}</b> — {a.text}
+            <b>{a.name}:</b> {a.text}
           </li>
         ))}
         {!def.actions.length && <li>No actions. Bid it for initiative or discard it.</li>}
@@ -177,9 +180,9 @@ function Forces({ game, viewer, onInfo }: { game: GameState; viewer: Side; onInf
                         {off && <span className="yw-off-tag" title="Off the board: reinforce to return at the spawn hex">off</span>}
                       </td>
                       <td className={p.reserve[type] > 0 ? "yw-reserve" : undefined}>
-                        {type === "static" ? "–" : p.reserve[type]}
+                        {type === "static" ? "·" : p.reserve[type]}
                       </td>
-                      <td>{type === "static" ? "–" : p.lost[type]}</td>
+                      <td>{type === "static" ? "·" : p.lost[type]}</td>
                     </tr>
                   );
                 })}
@@ -234,7 +237,7 @@ function AttackRow({ ev }: { ev: Extract<GameEvent, { kind: "attack" }> }) {
       window.clearTimeout(stop);
     };
   }, [rolling, ev.rolls]);
-  const label = { miss: "Miss", hit: "Hit — card removed", eliminated: "Hit — unit off the board", pinned: "Pinned" }[ev.result];
+  const label = { miss: "Miss", hit: "Hit: card removed", eliminated: "Hit: unit off the board", pinned: "Pinned" }[ev.result];
   return (
     <>
       <span>
@@ -262,7 +265,7 @@ function ReinforceDialog({ game, side, max, onConfirm, onClose }: { game: GameSt
   const returning = new Set(picks.filter(isOff)).size;
   const blocked = (t: CardType) => isOff(t) && count(t) === 0 && returning >= room;
   return (
-    <Modal title={`Reinforce — pick up to ${max}`} onClose={onClose} wide>
+    <Modal title={`Reinforce: pick up to ${max}`} onClose={onClose} wide>
       <p className="yw-muted">
         Picked cards go to your discard pile and join your deck at the next reshuffle. More cards of a unit means it acts more often and survives more hits. A unit that is off the board returns at your spawn hex ⊕.
       </p>
@@ -328,9 +331,9 @@ function Rules() {
       <p>A unit card orders the matching token on the map. Only Rifles squads can capture objectives; a flag stays until an enemy squad captures the hex.</p>
       <p>Command cards have no token and only one copy each in your deck:</p>
       <ul>
-        <li><b>Major</b> (initiative 9) — Reinforce 3 or Rally 2.</li>
-        <li><b>Captain</b> (initiative 8) — Reinforce 1 or Guide: move any one of your units (not pinned) 1 hex.</li>
-        <li><b>Adjutant A / B</b> (initiative 7, one per Rifles squad) — Reinforce 1 or Push: if you played a card of that squad this round (not as your bid), the squad takes one of its actions again.</li>
+        <li><b>Major</b> (initiative 9): Reinforce 3 or Rally 2.</li>
+        <li><b>Captain</b> (initiative 8): Reinforce 1 or Guide: move any one of your units (not pinned) 1 hex.</li>
+        <li><b>Adjutant A / B</b> (initiative 7, one per Rifles squad): Reinforce 1 or Push: if you played a card of that squad this round (not as your bid), the squad takes one of its actions again.</li>
       </ul>
       <p>Initiative of the unit cards: Pathfinder 6, Rifles 5, Marksman 4, Heavy 3. Static is 1.</p>
       <h3>Pathfinding</h3>
@@ -344,7 +347,7 @@ function Rules() {
       <h3>Terrain</h3>
       <ul>
         {Object.values(TERRAIN).map((t) => (
-          <li key={t.name}><b>{t.name}</b> — {t.note}</li>
+          <li key={t.name}><b>{t.name}:</b> {t.note}</li>
         ))}
       </ul>
       <p className="yw-muted">Water (marked ⦸) cannot be entered; cross it at a bridge. Up to three friendly units can share a hex. Enemy units block movement, never line of fire.</p>
@@ -354,7 +357,41 @@ function Rules() {
   );
 }
 
-function Setup({ onStart, onExit, canResume, onResume }: { onStart: (scenario: string, mode: Mode) => void; onExit: () => void; canResume: boolean; onResume: () => void }) {
+/** The tutorial coach: one step of explanation at a time. */
+function Coach({ step, index, compact, onNext, onSkip, onEnd }: { step: TutorialStep; index: number; compact?: boolean; onNext: () => void; onSkip: () => void; onEnd: () => void }) {
+  const waits = !!(step.expect || step.when);
+  const last = index === TUTORIAL.length - 1;
+  return (
+    <section className={compact ? "yw-coach yw-coach-compact" : "yw-coach"} aria-live="polite" aria-label="Tutorial">
+      <header>
+        <span className="yw-muted">
+          Tutorial · step {index + 1} of {TUTORIAL.length}
+        </span>
+        <button className="yw-link" onClick={onEnd}>
+          End tutorial
+        </button>
+      </header>
+      <h3>{step.title}</h3>
+      <p>{step.text}</p>
+      <div className="yw-row">
+        {waits ? (
+          <>
+            <em className="yw-muted">{step.expect ? "Do this to continue." : "Wait for it…"}</em>
+            <button className="yw-btn" onClick={onSkip}>
+              Skip step
+            </button>
+          </>
+        ) : (
+          <button className="yw-btn yw-primary" onClick={last ? onEnd : onNext}>
+            {last ? "Finish tutorial" : "Next"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Setup({ onStart, onTutorial, onExit, canResume, onResume }: { onStart: (scenario: string, mode: Mode) => void; onTutorial: () => void; onExit: () => void; canResume: boolean; onResume: () => void }) {
   const [scenario, setScenario] = React.useState(SCENARIOS[0].id);
   const [mode, setMode] = React.useState<Mode>("ai");
   return (
@@ -390,12 +427,15 @@ function Setup({ onStart, onExit, canResume, onResume }: { onStart: (scenario: s
             <span>Two players share this device.</span>
           </button>
           <button className="yw-choice" disabled>
-            <b>Online — coming soon</b>
+            <b>Online (coming soon)</b>
             <span>Turn-based with 1 to 3 days per turn and notifications.</span>
           </button>
         </div>
         <button className="yw-btn yw-primary yw-block" onClick={() => onStart(scenario, mode)}>
           {canResume ? "Start new battle" : "Start battle"}
+        </button>
+        <button className="yw-btn yw-block yw-tut-start" onClick={onTutorial}>
+          New to YasatWar? Play the tutorial
         </button>
         <button className="yw-btn yw-block" onClick={onExit}>
           ← Back to yasat.nl
@@ -491,6 +531,19 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     return steps;
   }, [replay, saved]);
 
+  // Tutorial: move on once the player did what the step asks, or the game got there.
+  React.useEffect(() => {
+    const tut = saved?.tutorial;
+    if (!saved || !tut || inSetup) return;
+    const step = TUTORIAL[tut.step];
+    if (!step || !(step.expect || step.when)) return;
+    const fresh = saved.actions.slice(tut.mark);
+    const did = !!step.expect && fresh.some((a) => step.expect!(a, cardTypeOf(saved.game, a.side, a.cardId)));
+    if (did || step.when?.(saved.game)) {
+      setSaved((prev) => (prev?.tutorial ? { ...prev, tutorial: { step: prev.tutorial.step + 1, mark: prev.actions.length } } : prev));
+    }
+  }, [saved, inSetup]);
+
   if (!game || !saved || inSetup) {
     return (
       <div className="yw-root">
@@ -498,6 +551,15 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           canResume={!!game && game.phase !== "over"}
           onResume={() => setInSetup(false)}
           onExit={onExit}
+          onTutorial={() => {
+            const start = newTutorialGame();
+            setSaved({ mode: "ai", start, actions: [], game: start, tutorial: { step: 0, mark: 0 } });
+            setReplay(null);
+            setOverSeen(false);
+            setSel(null);
+            clearChoice();
+            setInSetup(false);
+          }}
           onStart={(scenario, m) => {
             const start = newGame(scenario, (Math.random() * 2 ** 31) | 0);
             setSaved({ mode: m, start, actions: [], game: start });
@@ -528,7 +590,18 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
   const selCard = hand.find((c) => c.id === sel) ?? null;
   const selDef = selCard ? CARDS[selCard.type] : null;
   const selUnit = selCard && selDef!.role === "unit" ? unitOf(game, viewer, selCard.type as UnitId) : null;
-  const options = selCard ? cardOptions(game, viewer, selCard) : [];
+  // Tutorial: the step may ask for one card and certain actions only.
+  const tutIndex = saved.tutorial?.step ?? TUTORIAL.length;
+  const tutStep = !inReplay && game.phase !== "over" ? TUTORIAL[tutIndex] : undefined;
+  const lockCard = tutStep?.card && hand.some((c) => c.type === tutStep.card) ? tutStep.card : null;
+  const glow = (part: TutorialStep["focus"]) => (tutStep?.focus === part ? " yw-tut-glow" : "");
+  const setTutorial = (step: number, keepMark = true) =>
+    setSaved((prev) => (prev?.tutorial ? { ...prev, tutorial: { step, mark: keepMark ? prev.tutorial.mark : prev.actions.length } } : prev));
+  const options = (selCard ? cardOptions(game, viewer, selCard) : []).map((o) =>
+    tutStep?.acts && selCard?.type === lockCard && o.enabled && !tutStep.acts.includes(o.act)
+      ? { ...o, enabled: false, reason: "Tutorial: try the action the coach suggests first." }
+      : o,
+  );
   const pendingAct = pending ? pending.sub ?? pending.act : null;
   const isAttack = pendingAct === "shoot" || pendingAct === "suppress";
   /** The unit the pending action moves or fires with (a guided unit, a pushed squad or the card's own unit). */
@@ -600,7 +673,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
             </span>
             <b>
               {ev.winner === viewer && !inReplay ? "You go first" : `${SIDES[ev.winner].name} goes first`}
-              {ev.tie ? " — tie, the initiative token decides" : ev.changed ? " and takes the initiative token" : ""}
+              {ev.tie ? " (tie: the initiative token decides)" : ev.changed ? " and takes the initiative token" : ""}
             </b>
           </>
         );
@@ -661,7 +734,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
             Target <b>{CARDS[target.id].name}</b>: {o.dice} d10, need <b>{o.need}+</b> or a 0 · <b>{pct(o.chance)}</b> to {pendingAct === "suppress" ? "pin" : "hit"}
             <span className="yw-muted">
               {" "}
-              (armour {o.armor} + cover {o.cover} + distance {o.rangePenalty}
+              (armour {o.armor} + cover {o.cover} + distance {o.dist}
               {pendingAct === "suppress" ? " − 1 suppress" : ""}
               {actor.id === "sniper" ? ", marksman ignores cover" : ""})
             </span>
@@ -702,7 +775,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         <>
           {myTurn && (
             <button className="yw-btn yw-primary yw-block" onClick={() => dispatch({ t: "bid", side: viewer, cardId: selCard.id })}>
-              Bid this card — initiative {selDef.initiative}
+              Bid this card | initiative {selDef.initiative}
             </button>
           )}
           <p className="yw-muted">
@@ -755,7 +828,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
     <div className="yw-root yw-game">
       <header className="yw-top">
         <button className="yw-icon yw-menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menu" aria-expanded={menu}>☰</button>
-        <div className="yw-score" aria-label="Victory points">
+        <div className={`yw-score${glow("score")}`} aria-label="Victory points">
           <b style={{ color: SIDES[0].light }}>
             {shown.initiative === 0 && <InitToken />}● {SIDES[0].name} {shown.players[0].vp}
           </b>
@@ -764,7 +837,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
             {shown.players[1].vp} {SIDES[1].name} ■{shown.initiative === 1 && <InitToken />}
           </b>
         </div>
-        <button className="yw-btn yw-forces-btn" onClick={() => setDrawer(true)}>Forces</button>
+        <button className={`yw-btn yw-forces-btn${glow("tools")}`} onClick={() => setDrawer(true)}>Forces</button>
         {menu && (
           <div className="yw-menu" onClick={() => setMenu(false)}>
             <button onClick={onExit}>← Back to yasat.nl</button>
@@ -784,7 +857,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         <p aria-live="polite">{prompt}</p>
       </div>
 
-      <main className="yw-main">
+      <main className={`yw-main${glow("map")}`}>
         <MapView
           state={shown}
           scenario={sc}
@@ -801,7 +874,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           </div>
         )}
         {inspectBox}
-        <div className="yw-tools">
+        <div className={`yw-tools${glow("tools")}`}>
           <button
             onClick={() => {
               setSel(null);
@@ -826,7 +899,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
           <div className="yw-replay">
             <p>
               Step {replayIndex + 1} of {replaySteps.length} · round {shown.round} ·{" "}
-              <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {shown.players[0].vp}</b> –{" "}
+              <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {shown.players[0].vp}</b> :{" "}
               <b style={{ color: SIDES[1].light }}>{shown.players[1].vp} {SIDES[1].name}</b>
             </p>
             <button className="yw-icon" onClick={() => setReplay(0)} aria-label="First step">⏮</button>
@@ -838,8 +911,18 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
         </footer>
       ) : (
       <footer className="yw-bottom">
+        {tutStep && (
+          <Coach
+            step={tutStep}
+            index={tutIndex}
+            compact={!!selCard}
+            onNext={() => setTutorial(tutIndex + 1)}
+            onSkip={() => setTutorial(tutIndex + 1, false)}
+            onEnd={() => setTutorial(TUTORIAL.length)}
+          />
+        )}
         {panel}
-        <div className="yw-hand" aria-label="Your hand">
+        <div className={`yw-hand${glow("hand")}`} aria-label="Your hand">
           <div className="yw-hand-label" style={{ color: SIDES[viewer].light }}>
             <b>{SIDES[viewer].name}</b>
             <span>deck {me.deck.length}</span>
@@ -853,7 +936,10 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
               card={card}
               side={viewer}
               selected={card.id === sel}
+              dim={!!lockCard && card.type !== lockCard}
+              hint={!!lockCard && card.type === lockCard && card.id !== sel}
               onClick={() => {
+                if (lockCard && card.type !== lockCard) return;
                 clearChoice();
                 setInspect(null);
                 setSel(card.id === sel ? null : card.id);
@@ -917,7 +1003,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
               <h2 style={{ color: SIDES[viewer].light }}>{SIDES[viewer].name}'s turn</h2>
               <p>Pass the device to the {SIDES[viewer].name} player. {game.phase === "bid" ? "Time to bid for initiative." : "Time to give orders."}</p>
               <button className="yw-btn yw-primary yw-block" onClick={() => { setHandover(viewer); setSel(null); clearChoice(); }}>
-                I am {SIDES[viewer].name} — show my hand
+                I am {SIDES[viewer].name}: show my hand
               </button>
             </div>
           </div>
@@ -926,7 +1012,7 @@ export function YasatWarGame({ onExit }: { onExit: () => void }) {
       {game.phase === "over" && !overSeen && (
         <Modal title={mode === "ai" ? (game.winner === 0 ? "Victory" : "Defeat") : `${SIDES[game.winner!].name} wins`} onClose={() => setOverSeen(true)}>
           <p>
-            Final score: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {game.players[0].vp}</b> – <b style={{ color: SIDES[1].light }}>{game.players[1].vp} {SIDES[1].name}</b> after {game.round} rounds.
+            Final score: <b style={{ color: SIDES[0].light }}>{SIDES[0].name} {game.players[0].vp}</b> : <b style={{ color: SIDES[1].light }}>{game.players[1].vp} {SIDES[1].name}</b> after {game.round} rounds.
           </p>
           <p className="yw-muted">{game.log[game.log.length - 1]?.text}</p>
           <div className="yw-row">
