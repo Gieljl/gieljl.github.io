@@ -15,13 +15,12 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import {
   ActiveGame,
   GAMES,
-  useGameSelection,
-} from "./gameSelectionContext";
+  useGameSelection, MORDAUNTED_URL } from "./gameSelectionContext";
 import { useRegicide } from "../regicide/RegicideContext";
 import { useFlip7 } from "../flip7/Flip7Context";
 import { RegicideLogo } from "../regicide/RegicideLogo";
 import { Flip7Logo } from "../flip7/Flip7Logo";
-import { MordauntedLogo } from "../mordaunted/Glyph";
+import { MordauntedLogo } from "./MordauntedLogo";
 
 interface Props {
   open: boolean;
@@ -41,6 +40,11 @@ export const GameSwitcherDialog: React.FC<Props> = ({ open, onClose }) => {
   const flip7 = useFlip7();
 
   const pick = (game: ActiveGame) => {
+    // Mordaunted lives on its own site now.
+    if (game === "mordaunted") {
+      window.location.assign(MORDAUNTED_URL);
+      return;
+    }
     setActiveGame(game);
     regicide.setOpen(game === "regicide");
     flip7.setOpen(game === "flip7");

@@ -111,4 +111,4 @@ The game switcher (home page or menu → Switch game) also opens three self-cont
 |---|---|
 | Regicide | Co-op royal slayer (solo mode) |
 | Flip 7 | Press-your-luck, first to 200 |
-| Mordaunted | Fantasy deck-building battle on a hex map: the Alliance of Elves and Men against the armies of the Shadow, control objectives (also at `/mordaunted`, with a tutorial) |
+| Mordaunted | Moved to its own repository, [gieljl/mordaunted](https://github.com/Gieljl/mordaunted), played at `/mordaunted/`; the game switcher and the old `/yasatwar` address link there |

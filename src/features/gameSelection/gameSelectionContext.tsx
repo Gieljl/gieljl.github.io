@@ -2,10 +2,12 @@ import * as React from "react";
 
 export type ActiveGame = "yasat" | "regicide" | "flip7" | "mordaunted";
 
-/** Mordaunted also opens directly at this path. */
-export const MORDAUNTED_PATH = "/mordaunted";
-/** Earlier addresses of the game: they still open it, and are rewritten to MORDAUNTED_PATH. */
-export const MORDAUNTED_OLD_PATHS = ["/yasatwar"];
+/**
+ * Mordaunted has its own repository (gieljl/mordaunted) and site, served at
+ * /mordaunted/ on the same domain. The switcher and the old /yasatwar
+ * address send players there.
+ */
+export const MORDAUNTED_URL = "/mordaunted/";
 
 export interface GameDefinition {
   id: ActiveGame;

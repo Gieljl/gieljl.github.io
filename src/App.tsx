@@ -45,19 +45,17 @@ import { RegicideProvider, useRegicide } from "./features/regicide/RegicideConte
 import { RegicideGame } from "./features/regicide/RegicideGame";
 import { Flip7Provider, useFlip7 } from "./features/flip7/Flip7Context";
 import { Flip7Game } from "./features/flip7/Flip7Game";
-import { MordauntedGame } from "./features/mordaunted/MordauntedGame";
 import {
   ActiveGame,
   GAMES,
   GameSelectionProvider,
-  MORDAUNTED_OLD_PATHS,
-  MORDAUNTED_PATH,
+  MORDAUNTED_URL,
   useGameSelection,
 } from "./features/gameSelection/gameSelectionContext";
 
-const currentPath = () => window.location.pathname.replace(/\/+$/, "");
-const isMordauntedPath = () =>
-  currentPath() === MORDAUNTED_PATH || MORDAUNTED_OLD_PATHS.includes(currentPath());
+/** The old address of Mordaunted (now its own site at /mordaunted/): the app forwards it. */
+const isOldMordauntedPath = () =>
+  window.location.pathname.replace(/\/+$/, "") === "/yasatwar";
 
 const ColorModeContext = React.createContext({ toggleColorMode: () => {} });
 
@@ -144,11 +142,6 @@ function App() {
       window.location.reload();
     }
   }, [validRender]);
-
-  // Mordaunted is a full-screen game with its own menu: no app bar around it.
-  if (activeGame === "mordaunted") {
-    return <MordauntedGame onExit={() => setActiveGame("yasat")} />;
-  }
 
   return (
     <Stack
@@ -292,30 +285,10 @@ function App() {
 
 export default function ToggleColorMode() {
   const [mode, setMode] = React.useState<"light" | "dark">("dark");
-  const [activeGame, setActiveGameState] = React.useState<ActiveGame>(() =>
-    isMordauntedPath() ? "mordaunted" : "yasat"
-  );
-  // Keep the address bar in step: /mordaunted opens Mordaunted directly.
-  const setActiveGame = React.useCallback((game: ActiveGame) => {
-    const path = game === "mordaunted" ? MORDAUNTED_PATH : "/";
-    if (isMordauntedPath() !== (game === "mordaunted")) {
-      window.history.pushState(null, "", path);
-    }
-    setActiveGameState(game);
-  }, []);
+  const [activeGame, setActiveGame] = React.useState<ActiveGame>("yasat");
   React.useEffect(() => {
-    // An old address of the game (/yasatwar) moves to the current one.
-    if (MORDAUNTED_OLD_PATHS.includes(currentPath())) {
-      window.history.replaceState(null, "", MORDAUNTED_PATH + window.location.search + window.location.hash);
-    }
-  }, []);
-  React.useEffect(() => {
-    const onPop = () =>
-      setActiveGameState((current) =>
-        isMordauntedPath() ? "mordaunted" : current === "mordaunted" ? "yasat" : current
-      );
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    // The service worker may still answer these with this app: send them on.
+    if (isOldMordauntedPath()) window.location.replace(MORDAUNTED_URL);
   }, []);
   const colorMode = React.useMemo(
     () => ({

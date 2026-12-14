@@ -41,6 +41,11 @@ registerRoute(
       return false;
     }
 
+    // /mordaunted/ is a separate site (the gieljl/mordaunted repository).
+    if (url.pathname === '/mordaunted' || url.pathname.startsWith('/mordaunted/')) {
+      return false;
+    }
+
     // /new/ is the Jannie-based Yasat site (jannie/), a page of its own.
     if (url.pathname === '/new' || url.pathname.startsWith('/new/')) {
       return false;

@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { build, defineConfig, loadEnv, type Plugin } from "vite";
@@ -28,13 +28,16 @@ function serviceWorker(): Plugin {
     apply: "build",
     async writeBundle(options, bundle) {
       const outDir = options.dir ?? path.resolve(OUT_DIR);
-      // GitHub Pages has no SPA fallback: give /mordaunted (and its old
-      // address /yasatwar) its own copy of the app shell so the game opens
-      // on a direct visit.
-      for (const dir of ["mordaunted", "yasatwar"]) {
-        mkdirSync(path.join(outDir, dir), { recursive: true });
-        copyFileSync(path.join(outDir, "index.html"), path.join(outDir, dir, "index.html"));
-      }
+      // Mordaunted (once YasatWar) moved to its own site at /mordaunted/:
+      // the old /yasatwar address forwards there.
+      mkdirSync(path.join(outDir, "yasatwar"), { recursive: true });
+      writeFileSync(
+        path.join(outDir, "yasatwar", "index.html"),
+        '<!DOCTYPE html><meta charset="utf-8"><title>Mordaunted</title>' +
+          '<meta http-equiv="refresh" content="0; url=/mordaunted/">' +
+          '<link rel="canonical" href="/mordaunted/">' +
+          '<p>Mordaunted has moved: <a href="/mordaunted/">play it here</a>.</p>',
+      );
       const manifest = Object.keys(bundle)
         .filter((file) => !file.endsWith(".map"))
         .sort()
